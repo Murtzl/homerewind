@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: homerewind
+
+jobs:
+  lint-test:
+    name: Lint and test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Pytest
+        run: pytest
+      - name: Shellcheck run.sh
+        run: shellcheck run.sh
+
+  addon-build:
+    # Builds the add-on image the same way Home Assistant does, for every
+    # supported architecture, and smoke-tests the amd64 image.
+    name: Build add-on image (${{ matrix.platform }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: homerewind
+          platforms: ${{ matrix.platform }}
+          build-args: BUILD_VERSION=ci
+          tags: homerewind:ci
+          load: true
+          push: false
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ha/.storage"
+          printf -- '- id: "1"\n  alias: Fake\n' > "$RUNNER_TEMP/ha/automations.yaml"
+          printf 'fake_password: not-real\n' > "$RUNNER_TEMP/ha/secrets.yaml"
+          docker run --rm --platform "${{ matrix.platform }}" --entrypoint sh \
+            -v "$RUNNER_TEMP/ha:/homeassistant:ro" homerewind:ci -c '
+              set -e
+              git --version
+              homerewind --version
+              homerewind --repo /tmp/repo snapshot --show-log 5
+              homerewind --repo /tmp/repo log
+              test ! -e /tmp/repo/secrets.yaml
+              test -x /run.sh
+            '

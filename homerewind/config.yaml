@@ -1,0 +1,19 @@
+# https://developers.home-assistant.io/docs/apps/configuration
+name: HomeRewind
+version: "0.1.0"
+slug: homerewind
+description: Automatic git versioning of your Home Assistant configuration
+url: https://github.com/Murtzl/homerewind
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+map:
+  - type: homeassistant_config
+    read_only: true
+options:
+  snapshot_interval: 5
+schema:
+  snapshot_interval: int(1,1440)
