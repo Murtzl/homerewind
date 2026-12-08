@@ -1,0 +1,112 @@
+# CLAUDE.md
+
+Guidance for working on HomeRewind.
+
+## Ground rules
+
+- Everything in this repository (code, comments, docs, commit messages) is in English.
+- The maintainer tests only by installing the add-on in Home Assistant straight
+  from this GitHub repository. `main` must always build and install there, and
+  CI must cover anything that can break the build (`addon-build` job).
+- Tests use synthetic fixture files only. Never add real Home Assistant
+  configuration, tokens or personal data to the repository.
+- Bump `version` in `homerewind/config.yaml`, `homerewind/pyproject.toml` and
+  `homerewind/src/homerewind/__init__.py` together, and add a
+  `homerewind/CHANGELOG.md` entry. Home Assistant only offers an update when the
+  `config.yaml` version changes.
+
+## Layout
+
+```
+repository.yaml              Home Assistant add-on repository manifest
+homerewind/                  The add-on folder (= Docker build context)
+  config.yaml                Add-on manifest: arch, map, options/schema
+  Dockerfile                 Image build; base image named explicitly (see below)
+  run.sh                     Container entry point (bashio): snapshot loop
+  DOCS.md, CHANGELOG.md      Shown in the Home Assistant add-on UI
+  pyproject.toml             Python package, ruff and pytest config
+  src/homerewind/
+    cli.py                   argparse CLI: snapshot, log, diff
+    snapshot.py              Mirror tracked files into the repo, commit changes
+    tracking.py              Tracked patterns, hard-coded denylist, credential scan
+    validate.py              YAML/JSON parse checks (accepts HA's !include etc.)
+    gitrepo.py               Thin subprocess wrapper around git
+  tests/                     pytest; fixtures in conftest.py are synthetic
+.github/workflows/ci.yml     ruff + pytest (3.12, 3.13), image build amd64/arm64
+```
+
+## Architecture
+
+- **Source:** Home Assistant's config folder, mapped read-only at
+  `/homeassistant` (`map: homeassistant_config`, `read_only: true`).
+- **Repository:** a plain git repo at `/data/repo` whose work tree mirrors the
+  tracked files with the same relative paths. `/data` is the add-on's private,
+  persistent storage and is part of Home Assistant backups.
+- **Git:** called through `subprocess` (no GitPython). System and global git
+  config are ignored; the repo-local identity is always
+  `HomeRewind <homerewind@local>`.
+- **Snapshot algorithm** (`snapshot.take_snapshot`):
+  1. Abort without touching the repo if the source is missing, overlaps the
+     repo, or contains zero tracked files (protects against an unmounted
+     folder wiping the latest state).
+  2. For each tracked file: parse check (skip this round and keep the last
+     committed version on failure), then credential scan (never write; remove
+     from the work tree if previously committed).
+  3. Delete work tree files that are no longer tracked or that are denylisted.
+  4. `git add --all`; commit only if something changed. The commit message
+     lists added/modified/deleted files.
+  5. Warnings are deduplicated across runs via `.git/homerewind-warnings.json`
+     so the add-on log is not flooded every interval.
+- **Denylist** (`tracking.py`): hard-coded, never configurable. Path patterns
+  (`secrets.yaml`, `.storage/auth*`, `.storage/onboarding`, `.storage/cloud`,
+  key/cert files) plus a content scan for credential-like keys (`*token`,
+  `*password`, `*secret`, `*api_key`) with real values, and for JWTs. Values
+  that are `!secret` references or empty are allowed. Err on the side of
+  excluding: a false positive loses history for one file, a false negative
+  leaks a credential into git.
+- **Logging contract:** the CLI prints to stdout only when a commit was made,
+  and to stderr for new warnings and errors. `run.sh` adds one startup line.
+- **Exit codes:** 0 success (with or without commit), 1 git error, 2 snapshot
+  aborted.
+
+## Home Assistant build conventions (checked December 2026)
+
+- `build.yaml` is no longer used. Since Supervisor 2026.04.0 the base image must
+  be named in the Dockerfile `FROM` line (no `BUILD_FROM` default). We pin
+  `ghcr.io/home-assistant/base-python:<py>-alpine<ver>-<release>`.
+- HA no longer publishes updated Python 3.12 base images; the add-on runs on
+  the 3.13 image while the package stays compatible with 3.12 (CI tests both).
+- Supported arches are `aarch64` and `amd64` only (armhf, armv7, i386 dropped).
+- Base images use s6-overlay v3, so `config.yaml` has `init: false` and
+  `run.sh` runs as the container `CMD` via `#!/usr/bin/with-contenv bashio`.
+- No `image:` key in `config.yaml`: Supervisor builds the image locally from
+  this repository on install.
+- References: <https://developers.home-assistant.io/docs/apps/configuration>,
+  <https://developers.home-assistant.io/blog/2026/04/02/builder-migration/>.
+
+## Commands
+
+```sh
+cd homerewind
+pip install -e ".[dev]"
+ruff check . && ruff format --check .
+pytest
+```
+
+## Roadmap
+
+- **v0.1 (current):** CLI `snapshot` / `log` / `diff`, snapshot loop every
+  `snapshot_interval` minutes, denylist, parse validation, abort rules.
+- **v0.2: file watcher with debounce.** Replace polling with inotify (e.g.
+  `watchfiles`) on the tracked paths; debounce bursts (HA rewrites `.storage`
+  files in several steps) into one snapshot; keep a slow periodic snapshot as a
+  fallback for missed events.
+- **v0.3: web UI via ingress.** FastAPI + HTMX served through Home Assistant
+  ingress (`ingress: true`, `panel_icon`): timeline of snapshots, per-file
+  diffs, search. Read-only at first.
+- **v0.4: rollback + user attribution.** Restore a file version through the
+  Home Assistant API rather than writing to the config folder directly (e.g.
+  automation/script/scene config endpoints and reload services, lovelace via
+  WebSocket), so the config mapping can stay read-only. Attribute changes to a
+  user by listening to HA events and reading `context.user_id`, and record the
+  user in the commit author.

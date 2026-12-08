@@ -1,0 +1,105 @@
+"""Command line interface: ``homerewind snapshot|log|diff``."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from homerewind import __version__
+from homerewind.gitrepo import GitError, GitRepo
+from homerewind.snapshot import SnapshotAborted, take_snapshot
+
+DEFAULT_SOURCE = "/homeassistant"
+DEFAULT_REPO = "/data/repo"
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="homerewind",
+        description="Version Home Assistant configuration changes in a local git repository.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.add_argument(
+        "--source",
+        type=Path,
+        default=Path(os.environ.get("HOMEREWIND_SOURCE", DEFAULT_SOURCE)),
+        help=f"Home Assistant config directory (default: {DEFAULT_SOURCE})",
+    )
+    parser.add_argument(
+        "--repo",
+        type=Path,
+        default=Path(os.environ.get("HOMEREWIND_REPO", DEFAULT_REPO)),
+        help=f"git repository directory (default: {DEFAULT_REPO})",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    snap = sub.add_parser("snapshot", help="copy tracked files and commit if anything changed")
+    snap.add_argument(
+        "--show-log",
+        type=int,
+        default=0,
+        metavar="N",
+        help="after a commit, print the last N log entries",
+    )
+    snap.add_argument(
+        "--all-warnings",
+        action="store_true",
+        help="print every warning, not only those that are new since the last run",
+    )
+
+    log = sub.add_parser("log", help="list snapshots, newest first")
+    log.add_argument("-n", "--limit", type=int, default=20, help="number of entries (default: 20)")
+
+    diff = sub.add_parser("diff", help="show the changes made by a snapshot")
+    diff.add_argument("commit", help="commit id (as shown by 'log')")
+    return parser
+
+
+def _print_log(repo: GitRepo, limit: int) -> None:
+    commits = repo.log(limit)
+    if not commits:
+        print("No snapshots yet.")
+        return
+    for commit in commits:
+        print(f"{commit.sha}  {commit.date}  {commit.subject}")
+
+
+def _cmd_snapshot(args: argparse.Namespace) -> int:
+    try:
+        result = take_snapshot(args.source, args.repo)
+    except SnapshotAborted as err:
+        print(f"ERROR: snapshot aborted: {err}", file=sys.stderr)
+        return 2
+    for warning in result.warnings if args.all_warnings else result.new_warnings:
+        print(f"WARNING: {warning}", file=sys.stderr)
+    if result.committed:
+        print(f"Snapshot {result.commit}: {len(result.changes)} file(s) changed")
+        for line in result.changes:
+            print(f"  {line}")
+        if args.show_log > 0:
+            _print_log(GitRepo(args.repo), args.show_log)
+    return 0
+
+
+def _cmd_log(args: argparse.Namespace) -> int:
+    _print_log(GitRepo(args.repo), args.limit)
+    return 0
+
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    repo = GitRepo(args.repo)
+    sha = repo.resolve(args.commit)
+    sys.stdout.write(repo.show(sha))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    handlers = {"snapshot": _cmd_snapshot, "log": _cmd_log, "diff": _cmd_diff}
+    try:
+        return handlers[args.command](args)
+    except GitError as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        return 1
