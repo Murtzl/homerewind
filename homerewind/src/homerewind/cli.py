@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
+import threading
 from pathlib import Path
 
 from homerewind import __version__
 from homerewind.gitrepo import GitError, GitRepo
 from homerewind.snapshot import SnapshotAborted, take_snapshot
+from homerewind.watcher import MODES, run_watch
 
 DEFAULT_SOURCE = "/homeassistant"
 DEFAULT_REPO = "/data/repo"
@@ -49,6 +52,39 @@ def _build_parser() -> argparse.ArgumentParser:
         help="print every warning, not only those that are new since the last run",
     )
 
+    watch = sub.add_parser(
+        "watch",
+        help="snapshot now, then whenever tracked files change (runs until stopped)",
+    )
+    watch.add_argument(
+        "--mode",
+        choices=MODES,
+        default="auto",
+        help="file watcher: inotify, polling, or auto (inotify, polling if that fails)",
+    )
+    watch.add_argument(
+        "--interval",
+        type=float,
+        default=60,
+        metavar="MIN",
+        help="fallback snapshot every MIN minutes, 0 disables it (default: 60)",
+    )
+    watch.add_argument(
+        "--debounce",
+        type=float,
+        default=10,
+        metavar="SEC",
+        help="snapshot once tracked files were quiet for SEC seconds (default: 10)",
+    )
+    watch.add_argument(
+        "--max-wait",
+        type=float,
+        default=60,
+        metavar="SEC",
+        help="snapshot at the latest SEC seconds after the first change (default: 60)",
+    )
+    watch.add_argument("--show-log", type=int, default=0, metavar="N", help="as for snapshot")
+
     log = sub.add_parser("log", help="list snapshots, newest first")
     log.add_argument("-n", "--limit", type=int, default=20, help="number of entries (default: 20)")
 
@@ -66,20 +102,63 @@ def _print_log(repo: GitRepo, limit: int) -> None:
         print(f"{commit.sha}  {commit.date}  {commit.subject}")
 
 
-def _cmd_snapshot(args: argparse.Namespace) -> int:
+def _snapshot_and_report(
+    source: Path, repo: Path, show_log: int = 0, all_warnings: bool = False
+) -> int:
     try:
-        result = take_snapshot(args.source, args.repo)
+        result = take_snapshot(source, repo)
     except SnapshotAborted as err:
         print(f"ERROR: snapshot aborted: {err}", file=sys.stderr)
         return 2
-    for warning in result.warnings if args.all_warnings else result.new_warnings:
+    for warning in result.warnings if all_warnings else result.new_warnings:
         print(f"WARNING: {warning}", file=sys.stderr)
     if result.committed:
         print(f"Snapshot {result.commit}: {len(result.changes)} file(s) changed")
         for line in result.changes:
             print(f"  {line}")
-        if args.show_log > 0:
-            _print_log(GitRepo(args.repo), args.show_log)
+        if show_log > 0:
+            _print_log(GitRepo(repo), show_log)
+    return 0
+
+
+def _cmd_snapshot(args: argparse.Namespace) -> int:
+    return _snapshot_and_report(args.source, args.repo, args.show_log, args.all_warnings)
+
+
+def _cmd_watch(args: argparse.Namespace) -> int:
+    # Long-running: make sure every line reaches the add-on log right away.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(line_buffering=True)
+
+    def snapshot() -> None:
+        # A failing snapshot must not end the watcher; the next one may work.
+        try:
+            _snapshot_and_report(args.source, args.repo, args.show_log)
+        except GitError as err:
+            print(f"ERROR: {err}", file=sys.stderr)
+        except Exception as err:
+            print(f"ERROR: snapshot failed: {err}", file=sys.stderr)
+
+    stop = threading.Event()
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    try:
+        run_watch(
+            args.source,
+            snapshot,
+            mode=args.mode,
+            quiet=args.debounce,
+            max_wait=args.max_wait,
+            interval=args.interval * 60 if args.interval > 0 else None,
+            stop=stop,
+            out=sys.stdout,
+            err=sys.stderr,
+        )
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
     return 0
 
 
@@ -97,7 +176,12 @@ def _cmd_diff(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    handlers = {"snapshot": _cmd_snapshot, "log": _cmd_log, "diff": _cmd_diff}
+    handlers = {
+        "snapshot": _cmd_snapshot,
+        "watch": _cmd_watch,
+        "log": _cmd_log,
+        "diff": _cmd_diff,
+    }
     try:
         return handlers[args.command](args)
     except GitError as err:

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0
+
+- Snapshots now follow changes: a file watcher (inotify) takes a snapshot about
+  10 seconds after tracked files stop changing, at the latest 60 seconds after
+  the first change. Bursts of saves end up as one snapshot.
+- New `homerewind watch` command; the add-on runs it instead of a shell loop.
+- New option `watch_mode` (`auto`, `inotify`, `polling`). `auto` falls back to
+  polling every 5 seconds if inotify cannot be used.
+- `snapshot_interval` is now a fallback for missed events. The default for new
+  installs is 60 minutes; existing installs keep their value.
+- A snapshot is taken on every add-on start.
+
 ## 0.1.0
 
 - First release.

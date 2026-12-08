@@ -73,4 +73,10 @@ jobs:
               homerewind --repo /tmp/repo log
               test ! -e /tmp/repo/secrets.yaml
               test -x /run.sh
+              # The watcher (native watchfiles wheel) must start on this arch
+              # and take its startup snapshot; SIGTERM must stop it.
+              timeout -s TERM 10 homerewind --repo /tmp/repo2 watch --interval 0 > /tmp/watch.log || true
+              cat /tmp/watch.log
+              grep -q "Watching /homeassistant" /tmp/watch.log
+              homerewind --repo /tmp/repo2 log | grep -q Snapshot:
             '

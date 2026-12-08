@@ -1,6 +1,6 @@
 # https://developers.home-assistant.io/docs/apps/configuration
 name: HomeRewind
-version: "0.1.0"
+version: "0.2.0"
 slug: homerewind
 description: Automatic git versioning of your Home Assistant configuration
 url: https://github.com/Murtzl/homerewind
@@ -14,6 +14,8 @@ map:
   - type: homeassistant_config
     read_only: true
 options:
-  snapshot_interval: 5
+  snapshot_interval: 60
+  watch_mode: auto
 schema:
   snapshot_interval: int(1,1440)
+  watch_mode: list(auto|inotify|polling)
