@@ -1,8 +1,14 @@
 # HomeRewind
 
-HomeRewind keeps a git history of your Home Assistant configuration. Every
-`snapshot_interval` minutes it copies the tracked files into a git repository
-inside the add-on's own storage and commits whatever changed.
+HomeRewind keeps a git history of your Home Assistant configuration. It copies
+the tracked files into a git repository inside the add-on's own storage and
+commits whatever changed.
+
+A snapshot is taken when the add-on starts and shortly after tracked files
+change: once they have been quiet for 10 seconds, at the latest 60 seconds after
+the first change. Saving an automation several times in a row therefore gives
+one snapshot, not five. A slow fallback snapshot every `snapshot_interval`
+minutes catches anything the file watcher missed.
 
 ## Tracked files
 
@@ -22,9 +28,10 @@ The configuration folder is mounted read-only: HomeRewind never changes it.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `snapshot_interval` | `5` | Minutes between snapshots (1 to 1440). |
+| `snapshot_interval` | `60` | Minutes between fallback snapshots (1 to 1440). |
+| `watch_mode` | `auto` | How changes are detected: `inotify`, `polling` (checks every 5 seconds), or `auto` (inotify, polling if inotify fails). |
 
 ## Log output
 
-The log stays quiet unless a snapshot created a commit, a file was skipped, or
-something failed. After each commit the last five snapshots are listed.
+At start the log shows which watch mode is active. After that it stays quiet
+unless a snapshot created a commit, a file was skipped, or something failed. After each commit the last five snapshots are listed.

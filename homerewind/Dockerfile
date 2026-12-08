@@ -6,6 +6,9 @@ FROM ghcr.io/home-assistant/base-python:3.13-alpine3.24-2026.11.1
 
 RUN apk add --no-cache git
 
+# The watcher is a long-running Python process: do not buffer its log output.
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /opt/homerewind
 COPY pyproject.toml ./
 COPY src ./src

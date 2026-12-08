@@ -22,11 +22,12 @@ repository.yaml              Home Assistant add-on repository manifest
 homerewind/                  The add-on folder (= Docker build context)
   config.yaml                Add-on manifest: arch, map, options/schema
   Dockerfile                 Image build; base image named explicitly (see below)
-  run.sh                     Container entry point (bashio): snapshot loop
+  run.sh                     Container entry point (bashio): execs `homerewind watch`
   DOCS.md, CHANGELOG.md      Shown in the Home Assistant add-on UI
   pyproject.toml             Python package, ruff and pytest config
   src/homerewind/
-    cli.py                   argparse CLI: snapshot, log, diff
+    cli.py                   argparse CLI: snapshot, watch, log, diff
+    watcher.py               watchfiles event source, debounce, fallback timer
     snapshot.py              Mirror tracked files into the repo, commit changes
     tracking.py              Tracked patterns, hard-coded denylist, credential scan
     validate.py              YAML/JSON parse checks (accepts HA's !include etc.)
@@ -64,8 +65,17 @@ homerewind/                  The add-on folder (= Docker build context)
   that are `!secret` references or empty are allowed. Err on the side of
   excluding: a false positive loses history for one file, a false negative
   leaks a credential into git.
+- **Watcher** (`watcher.run_watch`, v0.2): `watchfiles` watches the config
+  folder and `.storage` non-recursively in a background thread; events are
+  filtered with `is_tracked`. Snapshot on start, then once tracked files were
+  quiet for 10 s (max 60 s after the first change), plus a fallback snapshot
+  every `snapshot_interval` minutes. `watch_mode: auto` switches to polling
+  (5 s) if inotify fails. A missing watch path does not raise in watchfiles,
+  it just yields nothing; the fallback covers that. The initial poll scan
+  takes up to ~1 s, so tests wait before writing.
 - **Logging contract:** the CLI prints to stdout only when a commit was made,
-  and to stderr for new warnings and errors. `run.sh` adds one startup line.
+  and to stderr for new warnings and errors. `watch` adds one startup line
+  naming the watch mode. Output is unbuffered (`PYTHONUNBUFFERED`).
 - **Exit codes:** 0 success (with or without commit), 1 git error, 2 snapshot
   aborted.
 
@@ -95,9 +105,9 @@ pytest
 
 ## Roadmap
 
-- **v0.1 (current):** CLI `snapshot` / `log` / `diff`, snapshot loop every
+- **v0.1:** CLI `snapshot` / `log` / `diff`, snapshot loop every
   `snapshot_interval` minutes, denylist, parse validation, abort rules.
-- **v0.2: file watcher with debounce.** Replace polling with inotify (e.g.
+- **v0.2 (current): file watcher with debounce.** Replace polling with inotify (e.g.
   `watchfiles`) on the tracked paths; debounce bursts (HA rewrites `.storage`
   files in several steps) into one snapshot; keep a slow periodic snapshot as a
   fallback for missed events.
