@@ -1,2 +1,3 @@
-# homerewind
-Automatic version control and rollback for Home Assistant configuration
+# HomeRewind
+
+Automatic version control and rollback for Home Assistant configuration.
