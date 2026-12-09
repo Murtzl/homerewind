@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+- Rollback: restore a single automation, script, scene, UI helper or dashboard
+  from any snapshot. The web UI shows what would change and asks for
+  confirmation; a snapshot of the current state is taken first.
+- Restores go through the Home Assistant API (validated and reloaded by Home
+  Assistant); the config folder stays read-only. The add-on now requests
+  Home Assistant API access for this.
+- A restore is refused if the item changed after it was reviewed, if it uses
+  YAML tags such as `!include` or `!secret`, or if it looks like it contains a
+  credential.
+- Snapshots caused by a restore name the Home Assistant user who asked for it
+  as their author; the timeline shows it.
+- New option `rollback` (default `true`); `false` keeps the UI read-only.
+- Docs: enable **Show in sidebar** on the add-on's Info tab to get the sidebar
+  entry.
+
 ## 0.3.0
 
 - New read-only web UI in the Home Assistant sidebar (ingress): timeline of

@@ -13,8 +13,11 @@ minutes catches anything the file watcher missed.
 ## Web UI
 
 Open **HomeRewind** in the Home Assistant sidebar (or **Open Web UI** on the
-add-on page). The UI is read-only and only reachable through Home Assistant, so
-it uses your Home Assistant login; by default only administrators see it.
+add-on page). The UI is only reachable through Home Assistant, so it uses your
+Home Assistant login; by default only administrators see it.
+
+The sidebar entry only appears if **Show in sidebar** is enabled on the
+add-on's **Info** tab. Check this after installing or updating the add-on.
 
 - **Timeline:** every snapshot, newest first, with the files it changed.
 - **Snapshot:** a colored diff per file. Large snapshots load each file's diff
@@ -23,6 +26,43 @@ it uses your Home Assistant login; by default only administrators see it.
 - **Search:** *in content* finds snapshots that added or removed a text, for
   example an entity ID (case-sensitive). *In file names* finds snapshots that
   changed a file whose path contains the text.
+
+## Restoring an item
+
+On a snapshot, click **restore…** next to a file. HomeRewind lists the
+automations, scripts, scenes, helpers or the dashboard in that file as they were
+in the snapshot, marked *changed since*, *deleted since* or *unchanged*.
+
+1. Click **review…** next to an item. You see what the restore would change:
+   red is how it looks now, green how it will look.
+2. Click **Restore this version** to confirm.
+
+What happens then:
+
+- HomeRewind first takes a snapshot of the current state, so the restore itself
+  can be undone the same way.
+- If the item changed after you opened the review, nothing is restored and you
+  are asked to review again.
+- The item is sent to Home Assistant through its API, exactly like saving it in
+  the editor: Home Assistant checks it, writes the file and reloads. The config
+  folder stays read-only for HomeRewind.
+- The resulting snapshot names you as its author and says what was restored.
+
+Limits:
+
+- One item at a time. Items created after the snapshot are not removed.
+- A dashboard is restored as a whole. Dashboard and resource lists
+  (`lovelace_dashboards`, `lovelace_resources`) cannot be restored.
+- A helper that was deleted is created again; Home Assistant derives its ID
+  from the name, so its entity ID can differ if it was renamed before.
+- Items that use `!include`, `!secret` or other YAML tags, and automations
+  without an `id`, have to be restored by hand.
+
+Set `rollback` to `false` to make the UI read-only.
+
+Who made a change is only known for restores done in HomeRewind: Home
+Assistant does not record which user saved an automation, script, scene,
+helper or dashboard, so other snapshots have no author.
 
 ## Tracked files
 
@@ -44,8 +84,11 @@ The configuration folder is mounted read-only: HomeRewind never changes it.
 | --- | --- | --- |
 | `snapshot_interval` | `60` | Minutes between fallback snapshots (1 to 1440). |
 | `watch_mode` | `auto` | How changes are detected: `inotify`, `polling` (checks every 5 seconds), or `auto` (inotify, polling if inotify fails). |
+| `rollback` | `true` | Allow restoring items from the web UI. `false` makes the UI read-only. |
 
 ## Log output
 
-At start the log shows which watch mode is active and that the web UI is up. After that it stays quiet
+At start the log shows which watch mode is active and that the web UI is up
+(and whether rollback is enabled). Every restore is logged with the user who
+asked for it. After that it stays quiet
 unless a snapshot created a commit, a file was skipped, or something failed. After each commit the last five snapshots are listed.

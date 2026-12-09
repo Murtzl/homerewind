@@ -2,6 +2,7 @@
 {% block title %}Snapshot {{ snapshot.short }} - HomeRewind{% endblock %}
 {% block content %}
 <h1>Snapshot <code>{{ snapshot.short }}</code></h1>
+{% if snapshot.by_user %}<p class="subject">{{ snapshot.subject }} &middot; <span class="by">{{ snapshot.by_user }}</span></p>{% endif %}
 <p class="meta">{{ snapshot.date | datetime }} &middot; {{ snapshot.date | ago }} &middot; {{ stats | length }} file{{ "" if stats | length == 1 else "s" }} changed</p>
 {% for f in stats %}
 <details class="file" id="{{ f.path }}" {{ "open" if f.path in open_paths }}>
@@ -12,6 +13,7 @@
     <span class="links">
       <a href="history?path={{ f.path | urlencode }}">history</a>
       {% if f.status != "D" %}<a href="snapshot/{{ snapshot.sha }}/file?path={{ f.path | urlencode }}">view file</a>{% endif %}
+      {% if rollback and f.status != "D" and restorable(f.path) %}<a href="restore?ref={{ snapshot.sha }}&amp;path={{ f.path | urlencode }}">restore&hellip;</a>{% endif %}
     </span>
   </summary>
   <div class="diff-slot"

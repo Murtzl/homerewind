@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Restore from {{ path }} - HomeRewind{% endblock %}
+{% block content %}
+<h1>Restore from <code>{{ path }}</code></h1>
+<p class="meta">Snapshot <a href="snapshot/{{ snapshot.sha }}">{{ snapshot.short }}</a>,
+  {{ snapshot.date | datetime }} ({{ snapshot.date | ago }}). Pick the {{ kind.noun }} to bring back.</p>
+{% if statuses %}
+<ul class="items">
+  {% for s in statuses %}
+  <li class="item">
+    <span class="badge state-{{ s.state }}">{{ {"changed": "changed since", "deleted": "deleted since", "same": "unchanged"}[s.state] }}</span>
+    <span class="name">{{ s.item.name }}</span>
+    {% if s.item.name != s.item.id %}<code class="id">{{ s.item.id }}</code>{% endif %}
+    <span class="links">
+      {% if s.blocker %}<span class="blocked">{{ s.blocker }}</span>
+      {% elif s.state != "same" %}<a href="restore/item?ref={{ snapshot.sha }}&amp;path={{ path | urlencode }}&amp;item={{ s.item.id | urlencode }}">review&hellip;</a>{% endif %}
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="empty">This file held nothing that can be restored in this snapshot.</p>
+{% endif %}
+<p class="hint">Only {{ kind.noun }}s that existed in this snapshot are listed. Items created later are not removed by a restore.</p>
+{% endblock %}

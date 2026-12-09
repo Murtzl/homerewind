@@ -1,6 +1,6 @@
 # https://developers.home-assistant.io/docs/apps/configuration
 name: HomeRewind
-version: "0.3.0"
+version: "0.4.0"
 slug: homerewind
 description: Automatic git versioning of your Home Assistant configuration
 url: https://github.com/Murtzl/homerewind
@@ -13,6 +13,9 @@ ingress_port: 8099
 panel_icon: mdi:history
 panel_title: HomeRewind
 startup: application
+# Rollback talks to Home Assistant's API through the Supervisor proxy; the
+# config folder itself stays read-only.
+homeassistant_api: true
 boot: auto
 map:
   - type: homeassistant_config
@@ -20,6 +23,8 @@ map:
 options:
   snapshot_interval: 60
   watch_mode: auto
+  rollback: true
 schema:
   snapshot_interval: int(1,1440)
   watch_mode: list(auto|inotify|polling)
+  rollback: bool

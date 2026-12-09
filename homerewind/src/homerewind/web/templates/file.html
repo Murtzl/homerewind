@@ -3,7 +3,8 @@
 {% block content %}
 <h1><code>{{ path }}</code></h1>
 <p class="meta">As of snapshot <a href="snapshot/{{ snapshot.sha }}">{{ snapshot.short }}</a>,
-  {{ snapshot.date | datetime }} &middot; <a href="history?path={{ path | urlencode }}">history</a></p>
+  {{ snapshot.date | datetime }} &middot; <a href="history?path={{ path | urlencode }}">history</a>
+  {% if rollback and restorable(path) %}&middot; <a href="restore?ref={{ snapshot.sha }}&amp;path={{ path | urlencode }}">restore&hellip;</a>{% endif %}</p>
 <div class="diff-wrap">
 <table class="diff">
   {% for line in lines %}

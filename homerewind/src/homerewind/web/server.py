@@ -10,6 +10,8 @@ from pathlib import Path
 
 import uvicorn
 
+from homerewind.haapi import HAClient
+from homerewind.service import SnapshotService
 from homerewind.web.app import create_app
 
 
@@ -22,9 +24,13 @@ class UiServer:
         host: str,
         port: int,
         allowed_clients: Iterable[str] | None = None,
+        *,
+        source: Path | None = None,
+        service: SnapshotService | None = None,
+        client: HAClient | None = None,
     ) -> None:
         config = uvicorn.Config(
-            create_app(repo_path, allowed_clients),
+            create_app(repo_path, allowed_clients, source=source, service=service, client=client),
             host=host,
             port=port,
             log_level="warning",
