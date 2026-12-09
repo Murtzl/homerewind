@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,10 +21,33 @@ class SnapshotAborted(RuntimeError):
     """Raised when a snapshot must not touch the repository at all."""
 
 
+_UNSAFE_IDENT_RE = re.compile(r"[<>\x00-\x1f\x7f]")
+
+
+@dataclass(frozen=True)
+class Attribution:
+    """Who made a change and why, recorded as the commit author and subject."""
+
+    name: str
+    email: str
+    subject: str
+    details: str = ""
+
+    def author(self) -> str:
+        name = _UNSAFE_IDENT_RE.sub("", self.name).strip() or "Unknown"
+        email = _UNSAFE_IDENT_RE.sub("", self.email).strip() or "unknown@homerewind.local"
+        return f"{name} <{email}>"
+
+
+# Called with the changed paths of a snapshot; returns who to credit, or None.
+Attributor = Callable[[list[str]], Attribution | None]
+
+
 @dataclass
 class SnapshotResult:
     commit: str | None = None
     changes: list[str] = field(default_factory=list)
+    attribution: Attribution | None = None
     warnings: list[str] = field(default_factory=list)
     new_warnings: list[str] = field(default_factory=list)
 
@@ -31,7 +56,9 @@ class SnapshotResult:
         return self.commit is not None
 
 
-def take_snapshot(source: Path, repo_path: Path) -> SnapshotResult:
+def take_snapshot(
+    source: Path, repo_path: Path, attribute: Attributor | None = None
+) -> SnapshotResult:
     """Mirror the tracked files of ``source`` into the repo at ``repo_path``.
 
     Safety rules:
@@ -43,6 +70,9 @@ def take_snapshot(source: Path, repo_path: Path) -> SnapshotResult:
     - Files that look like they contain credentials are never written, and are
       removed from the work tree if an earlier version was committed.
     - Denylisted paths are removed from the work tree if they ever appear.
+
+    ``attribute`` may name an author and subject for the commit, given the
+    changed paths; by default the commit is made as HomeRewind.
     """
     source = source.resolve()
     repo_path = repo_path.resolve()
@@ -82,7 +112,19 @@ def take_snapshot(source: Path, repo_path: Path) -> SnapshotResult:
     changes = repo.stage_all()
     if changes:
         result.changes = changes
-        result.commit = repo.commit(_commit_message(changes))
+        message = _commit_message(changes)
+        author = None
+        if attribute is not None:
+            result.attribution = attribute([line[3:] for line in changes])
+        if result.attribution is not None:
+            attr = result.attribution
+            body = message.partition("\n\n")[2]
+            message = attr.subject.replace("\n", " ").strip() + "\n\n"
+            if attr.details:
+                message += attr.details.strip() + "\n\n"
+            message += body
+            author = attr.author()
+        result.commit = repo.commit(message, author=author)
 
     result.new_warnings = _filter_new_warnings(repo_path, result.warnings)
     return result

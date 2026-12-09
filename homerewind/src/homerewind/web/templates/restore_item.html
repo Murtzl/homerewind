@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Restore {{ status.item.name }} - HomeRewind{% endblock %}
+{% block content %}
+<h1>Restore {{ kind.noun }} &ldquo;{{ status.item.name }}&rdquo;</h1>
+<p class="meta">From snapshot <a href="snapshot/{{ snapshot.sha }}">{{ snapshot.short }}</a>,
+  {{ snapshot.date | datetime }} ({{ snapshot.date | ago }}) &middot;
+  <a href="restore?ref={{ snapshot.sha }}&amp;path={{ path | urlencode }}">other items</a></p>
+{% if status.state == "same" %}
+<p class="empty">This {{ kind.noun }} is the same now as in this snapshot. Nothing to restore.</p>
+{% else %}
+<p>{% if status.state == "deleted" %}This {{ kind.noun }} no longer exists. Restoring creates it again{% if kind.kind == "helper" %}; Home Assistant derives its ID from the name, so the entity ID can differ if the name changed before it was deleted{% endif %}.
+{% else %}Restoring replaces the current version with the one from this snapshot. Changes made since then are lost{% if kind.kind == "dashboard" %} for the whole dashboard{% endif %}.{% endif %}
+Lines in red are what it looks like now, green is what it will look like.</p>
+<div class="file"><div class="diff-slot">{% include "_diff.html" %}</div></div>
+{% if status.blocker %}
+<p class="warn">Cannot be restored: {{ status.blocker }}.</p>
+{% else %}
+<form class="confirm" method="post" action="restore">
+  <input type="hidden" name="ref" value="{{ snapshot.sha }}">
+  <input type="hidden" name="path" value="{{ path }}">
+  <input type="hidden" name="item" value="{{ status.item.id }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <p class="hint">HomeRewind takes a snapshot of the current state first, so you can go back to it.
+    Home Assistant checks the {{ kind.noun }} and reloads it.</p>
+  <button type="submit" class="danger">Restore this version</button>
+  <a href="snapshot/{{ snapshot.sha }}">Cancel</a>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -7,6 +7,7 @@
   </a>
   <div class="what">
     <a class="sha" href="snapshot/{{ s.sha }}">{{ s.short }}</a>
+    {% if s.by_user %}<span class="subject">{{ s.subject }} &middot; <span class="by">{{ s.by_user }}</span></span>{% endif %}
     <ul class="files">
       {% for f in s.files %}
       <li><span class="badge {{ f.label }}">{{ f.label }}</span>

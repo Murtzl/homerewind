@@ -20,6 +20,9 @@ _RECORD_SEP = "\x1e"
 _FIELD_SEP = "\x1f"
 # Paths are printed verbatim; quoting would make them unusable as links.
 _GIT_OPTS = ("-c", "core.quotePath=false")
+_LOG_FORMAT = f"--format={_RECORD_SEP}%H{_FIELD_SEP}%h{_FIELD_SEP}%aI{_FIELD_SEP}%an{_FIELD_SEP}%s"
+# Commits made by HomeRewind itself; anything else names the user who caused it.
+_DEFAULT_AUTHOR = "HomeRewind"
 
 
 class NotFound(LookupError):
@@ -43,6 +46,12 @@ class Snapshot:
     date: datetime
     subject: str
     files: tuple[FileChange, ...] = ()
+    author: str = _DEFAULT_AUTHOR
+
+    @property
+    def by_user(self) -> str | None:
+        """The user a snapshot is credited to, or None for automatic snapshots."""
+        return None if self.author == _DEFAULT_AUTHOR else self.author
 
 
 @dataclass(frozen=True)
@@ -123,7 +132,7 @@ def list_snapshots(
         "log",
         "--no-renames",
         "--name-status",
-        f"--format={_RECORD_SEP}%H{_FIELD_SEP}%h{_FIELD_SEP}%aI{_FIELD_SEP}%s",
+        _LOG_FORMAT,
         f"--skip={max(skip, 0)}",
         f"--max-count={max(limit, 1)}",
     ]
@@ -143,7 +152,7 @@ def list_snapshots(
 
 def _parse_record(record: str) -> Snapshot:
     header, _, body = record.partition("\n")
-    sha, short, date, subject = header.split(_FIELD_SEP, 3)
+    sha, short, date, author, subject = header.split(_FIELD_SEP, 4)
     files = []
     for line in body.splitlines():
         status, sep, file_path = line.partition("\t")
@@ -155,6 +164,7 @@ def _parse_record(record: str) -> Snapshot:
         date=datetime.fromisoformat(date),
         subject=subject,
         files=tuple(files),
+        author=author,
     )
 
 
@@ -164,7 +174,7 @@ def get_snapshot(repo: GitRepo, sha: str) -> Snapshot:
         "show",
         "--no-renames",
         "--name-status",
-        f"--format={_RECORD_SEP}%H{_FIELD_SEP}%h{_FIELD_SEP}%aI{_FIELD_SEP}%s",
+        _LOG_FORMAT,
         sha,
     ).stdout
     return _parse_record(out.lstrip(_RECORD_SEP))
@@ -245,14 +255,16 @@ def parse_diff(path: str, patch: str) -> FileDiff:
     return diff
 
 
-def file_content(repo: GitRepo, sha: str, path: str) -> tuple[str, bool]:
-    """A file as it was in a snapshot: (text, truncated)."""
+def file_content(
+    repo: GitRepo, sha: str, path: str, limit: int | None = MAX_FILE_BYTES
+) -> tuple[str, bool]:
+    """A file as it was in a snapshot: (text, truncated). ``limit=None``: never cut."""
     result = repo.run("cat-file", "blob", f"{sha}:{path}", check=False)
     if result.returncode != 0:
         raise NotFound(path)
     text = result.stdout
-    if len(text) > MAX_FILE_BYTES:
-        return text[:MAX_FILE_BYTES], True
+    if limit is not None and len(text) > limit:
+        return text[:limit], True
     return text, False
 
 

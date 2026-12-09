@@ -6,9 +6,10 @@ HomeRewind is a Home Assistant add-on that keeps a git history of your
 automations, scripts, scenes, dashboards and UI helpers, so you can see what
 changed and when.
 
-> **Status: v0.3.** Snapshots follow file changes, and a read-only web UI in
-> the Home Assistant sidebar shows the history, diffs and search. Rollback is
-> on the [roadmap](CLAUDE.md#roadmap).
+> **Status: v0.4.** Snapshots follow file changes, and a web UI in the Home
+> Assistant sidebar shows the history, diffs and search. Single automations,
+> scripts, scenes, helpers and dashboards can be restored from any snapshot
+> through the Home Assistant API.
 
 ## Install
 
@@ -18,7 +19,8 @@ changed and when.
 4. Find **HomeRewind** in the store (reload the page if needed) and click **Install**.
    Home Assistant builds the image locally; this takes a few minutes.
 5. Optionally change `snapshot_interval` on the **Configuration** tab.
-6. Click **Start** and open the **Log** tab.
+6. Enable **Show in sidebar** on the add-on's **Info** tab.
+7. Click **Start** and open the **Log** tab.
 
 Supported architectures: `amd64`, `aarch64` (Home Assistant no longer supports
 32-bit ARM or i386 add-ons).
@@ -26,14 +28,16 @@ Supported architectures: `amd64`, `aarch64` (Home Assistant no longer supports
 ### Updating
 
 After a new version is pushed, open the add-on store, use **⋮ → Check for
-updates**, and update HomeRewind like any other add-on.
+updates**, and update HomeRewind like any other add-on. If the sidebar entry
+is missing afterwards, enable **Show in sidebar** on the add-on's **Info** tab.
 
 ## What it does
 
 Every `snapshot_interval` minutes (default 5) HomeRewind copies the tracked files
 from your config folder into a git repository at `/data/repo` (the add-on's own
 storage, included in Home Assistant backups) and commits whatever changed.
-Your config folder is mounted **read-only**.
+Your config folder is mounted **read-only**; restores go through Home
+Assistant's own API, which validates and reloads the item.
 
 **Tracked:** `automations.yaml`, `scripts.yaml`, `scenes.yaml`,
 `.storage/lovelace*`, `.storage/input_*`, `.storage/counter`, `.storage/timer`,

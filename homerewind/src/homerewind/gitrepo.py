@@ -75,8 +75,12 @@ class GitRepo:
         status = self.run("status", "--porcelain", "--no-renames").stdout
         return [line for line in status.splitlines() if line.strip()]
 
-    def commit(self, message: str) -> str:
-        self.run("commit", "--quiet", "--no-verify", "-m", message)
+    def commit(self, message: str, author: str | None = None) -> str:
+        """Commit the index. ``author`` is ``"Name <email>"``; default: the repo identity."""
+        args = ["commit", "--quiet", "--no-verify", "-m", message]
+        if author is not None:
+            args.append(f"--author={author}")
+        self.run(*args)
         return self.run("rev-parse", "--short", "HEAD").stdout.strip()
 
     def log(self, limit: int) -> list[Commit]:

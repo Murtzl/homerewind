@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Restored - HomeRewind{% endblock %}
+{% block content %}
+<h1>Restored {{ noun }} &ldquo;{{ status.item.name }}&rdquo;</h1>
+<p>Home Assistant accepted the version from snapshot <a href="snapshot/{{ snapshot.sha }}">{{ snapshot.short }}</a>.
+  The change shows up as a new snapshot within about a minute, credited to you.</p>
+<p><a href="./">Back to the timeline</a></p>
+{% endblock %}

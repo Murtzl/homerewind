@@ -21,6 +21,6 @@
   <main>
     {% block content %}{% endblock %}
   </main>
-  <footer>HomeRewind {{ version }} &middot; read-only</footer>
+  <footer>HomeRewind {{ version }} &middot; {{ "rollback enabled" if rollback else "read-only" }}</footer>
 </body>
 </html>

@@ -7,12 +7,15 @@ import os
 import signal
 import sys
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from homerewind import __version__
 from homerewind.gitrepo import GitError, GitRepo
-from homerewind.snapshot import SnapshotAborted, take_snapshot
+from homerewind.haapi import DEFAULT_URL, HAClient
+from homerewind.service import SnapshotService
+from homerewind.snapshot import SnapshotAborted, SnapshotResult
 from homerewind.watcher import MODES, run_watch
 
 if TYPE_CHECKING:
@@ -121,18 +124,48 @@ def _add_ui_arguments(parser: argparse.ArgumentParser, default_port: int) -> Non
         metavar="IP",
         help="accept web UI requests only from this client IP (repeatable; default: any)",
     )
+    parser.add_argument(
+        "--rollback",
+        action="store_true",
+        help="let the web UI restore items through the Home Assistant API "
+        "(needs SUPERVISOR_TOKEN in the environment)",
+    )
+    parser.add_argument(
+        "--ha-url",
+        default=DEFAULT_URL,
+        metavar="URL",
+        help=f"Home Assistant base URL for rollback (default: {DEFAULT_URL})",
+    )
 
 
-def _start_ui(args: argparse.Namespace) -> UiServer | None:
+def _start_ui(args: argparse.Namespace, service: SnapshotService) -> UiServer | None:
     """Start the web UI if a port is set; return the server or None."""
     if args.ui_port <= 0:
         return None
     # Imported here so the snapshot/log/diff commands stay fast.
     from homerewind.web.server import UiServer
 
-    server = UiServer(args.repo, args.ui_host, args.ui_port, args.ui_allow)
+    client = None
+    if args.rollback:
+        client = HAClient.from_env(args.ha_url)
+        if client is None:
+            print(
+                "WARNING: rollback is off, SUPERVISOR_TOKEN is not set",
+                file=sys.stderr,
+                flush=True,
+            )
+    server = UiServer(
+        args.repo,
+        args.ui_host,
+        args.ui_port,
+        args.ui_allow,
+        source=args.source if client else None,
+        service=service if client else None,
+        client=client,
+    )
     if server.start():
-        print(f"Web UI listening on port {args.ui_port}", flush=True)
+        mode = "rollback enabled" if client else "read-only"
+        print(f"Web UI listening on port {args.ui_port} ({mode})", flush=True)
         return server
     print(f"ERROR: web UI could not start on port {args.ui_port}", file=sys.stderr, flush=True)
     server.stop()
@@ -148,27 +181,35 @@ def _print_log(repo: GitRepo, limit: int) -> None:
         print(f"{commit.sha}  {commit.date}  {commit.subject}")
 
 
-def _snapshot_and_report(
-    source: Path, repo: Path, show_log: int = 0, all_warnings: bool = False
-) -> int:
+def _reporter(
+    repo: Path, show_log: int = 0, all_warnings: bool = False
+) -> Callable[[SnapshotResult], None]:
+    def report(result: SnapshotResult) -> None:
+        for warning in result.warnings if all_warnings else result.new_warnings:
+            print(f"WARNING: {warning}", file=sys.stderr)
+        if result.committed:
+            by = f" by {result.attribution.name}" if result.attribution else ""
+            print(f"Snapshot {result.commit}{by}: {len(result.changes)} file(s) changed")
+            for line in result.changes:
+                print(f"  {line}")
+            if show_log > 0:
+                _print_log(GitRepo(repo), show_log)
+
+    return report
+
+
+def _snapshot_and_report(service: SnapshotService) -> int:
     try:
-        result = take_snapshot(source, repo)
+        service.snapshot()
     except SnapshotAborted as err:
         print(f"ERROR: snapshot aborted: {err}", file=sys.stderr)
         return 2
-    for warning in result.warnings if all_warnings else result.new_warnings:
-        print(f"WARNING: {warning}", file=sys.stderr)
-    if result.committed:
-        print(f"Snapshot {result.commit}: {len(result.changes)} file(s) changed")
-        for line in result.changes:
-            print(f"  {line}")
-        if show_log > 0:
-            _print_log(GitRepo(repo), show_log)
     return 0
 
 
 def _cmd_snapshot(args: argparse.Namespace) -> int:
-    return _snapshot_and_report(args.source, args.repo, args.show_log, args.all_warnings)
+    report = _reporter(args.repo, args.show_log, args.all_warnings)
+    return _snapshot_and_report(SnapshotService(args.source, args.repo, report))
 
 
 def _cmd_watch(args: argparse.Namespace) -> int:
@@ -177,10 +218,12 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
+    service = SnapshotService(args.source, args.repo, _reporter(args.repo, args.show_log))
+
     def snapshot() -> None:
         # A failing snapshot must not end the watcher; the next one may work.
         try:
-            _snapshot_and_report(args.source, args.repo, args.show_log)
+            _snapshot_and_report(service)
         except GitError as err:
             print(f"ERROR: {err}", file=sys.stderr)
         except Exception as err:
@@ -189,7 +232,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     stop = threading.Event()
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    ui = _start_ui(args)
+    ui = _start_ui(args, service)
     try:
         run_watch(
             args.source,
@@ -215,7 +258,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     stop = threading.Event()
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    ui = _start_ui(args)
+    ui = _start_ui(args, SnapshotService(args.source, args.repo, _reporter(args.repo)))
     if ui is None:
         return 1
     try:

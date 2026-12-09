@@ -33,6 +33,9 @@ homerewind/                  The add-on folder (= Docker build context)
     validate.py              YAML/JSON parse checks (accepts HA's !include etc.)
     gitrepo.py               Thin subprocess wrapper around git
     history.py               Read-only git queries for the UI (log, diffs, search)
+    service.py               SnapshotService: lock shared by watcher and UI, attribution
+    restore.py               Per-item parsing, comparison and restore via the HA API
+    haapi.py                 HA client: REST + one-shot WebSocket via the Supervisor proxy
     web/app.py               FastAPI app: pages, htmx fragments, client IP guard
     web/server.py            uvicorn in a background thread
     web/templates/, static/  Jinja2 templates, style.css, vendored htmx.min.js
@@ -78,7 +81,7 @@ homerewind/                  The add-on folder (= Docker build context)
   (5 s) if inotify fails. A missing watch path does not raise in watchfiles,
   it just yields nothing; the fallback covers that. The initial poll scan
   takes up to ~1 s, so tests wait before writing.
-- **Web UI** (`web/`, v0.3): read-only, runs in the `watch` process via
+- **Web UI** (`web/`, v0.3): read-only browsing (rollback routes since v0.4), runs in the `watch` process via
   `--ui-port 8099` (uvicorn thread, access log off). Ingress (`ingress: true`,
   port 8099). `run.sh` passes `--ui-allow 172.30.32.2`, so only the Supervisor's
   ingress gateway is served. All links are relative to a `<base href>` built
@@ -86,6 +89,22 @@ homerewind/                  The add-on folder (= Docker build context)
   CSP forbids inline script/style, so htmx runs with `includeIndicatorStyles`
   and `allowEval` off. User input reaches git only as validated snapshot ids
   (hex) and paths (`history.valid_path`, passed as `:(literal)` pathspecs).
+- **Rollback** (`restore.py`, v0.4): per item, never by writing files.
+  automations/scripts/scenes via `POST /api/config/<domain>/config/<id>`,
+  helpers via WS `<domain>/update` (or `/create` if deleted), dashboards via WS
+  `lovelace/config/save` (`url_path` from `.storage/lovelace_dashboards`).
+  `homeassistant_api: true`; `http://supervisor/core` + `SUPERVISOR_TOKEN`.
+  Flow: preview (diff now -> snapshot) with an HMAC token over
+  sha/path/item/current digest (random per-process key) -> POST -> snapshot
+  under the service lock -> re-check token (409 if the item changed) -> API
+  call -> `SnapshotService.expect(path, Attribution)` so the next snapshot
+  touching that path is authored by the ingress user (`X-Remote-User-*`).
+  Refused: YAML tags (`!include`, `!secret`), credential-like content,
+  `Sec-Fetch-Site` cross-site/same-site. Option `rollback` (default true).
+- **Attribution:** HA does not pass a user context when automations, scripts,
+  scenes, helpers or dashboards are saved (config views reload without
+  context; collection/lovelace WS handlers fire no user event; checked in core
+  2026.2). Only restores done in HomeRewind are attributed; do not guess.
 - **Logging contract:** the CLI prints to stdout only when a commit was made,
   and to stderr for new warnings and errors. `watch` adds one startup line
   naming the watch mode, and one for the web UI. Output is unbuffered
@@ -125,14 +144,11 @@ pytest
   `watchfiles`) on the tracked paths; debounce bursts (HA rewrites `.storage`
   files in several steps) into one snapshot; keep a slow periodic snapshot as a
   fallback for missed events.
-- **v0.3 (current): web UI via ingress.** FastAPI + HTMX served through Home Assistant
+- **v0.3: web UI via ingress.** FastAPI + HTMX served through Home Assistant
   ingress (`ingress: true`, `panel_icon`): timeline of snapshots, per-file
   diffs, search. Read-only at first.
-- **v0.4: rollback + user attribution.** Restore a file version through the
-  Home Assistant API rather than writing to the config folder directly (e.g.
-  automation/script/scene config endpoints and reload services, lovelace via
-  WebSocket), so the config mapping can stay read-only. Attribute changes to a
-  user by listening to HA events and reading `context.user_id`, and record the
-  user in the commit author. Ingress requests carry `X-Remote-User-Id` /
-  `-Name` / `-Display-Name` (set by the Supervisor, not guaranteed) for
-  actions taken in the UI.
+- **v0.4 (current): rollback + user attribution.** Restore single items
+  through the Home Assistant API (config mapping stays read-only), with
+  preview, confirmation and a snapshot before each restore. Restores are
+  credited to the ingress user. Event-based attribution of other changes is
+  not possible (see Architecture).

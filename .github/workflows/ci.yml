@@ -84,10 +84,12 @@ jobs:
         run: |
           set -euo pipefail
           # The web UI must start next to the watcher and serve its pages.
+          # With a (fake) Supervisor token, rollback must be offered in the UI.
           docker run -d --name homerewind-ui --platform "${{ matrix.platform }}" \
             --entrypoint homerewind -p 127.0.0.1:8099:8099 \
+            -e SUPERVISOR_TOKEN=fake-ci-token \
             -v "$RUNNER_TEMP/ha:/homeassistant:ro" homerewind:ci \
-            --repo /tmp/repo watch --interval 0 --ui-port 8099
+            --repo /tmp/repo watch --interval 0 --ui-port 8099 --rollback
           for _ in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8099/ 2>/dev/null | grep -q "1 snapshot"; then break; fi
             sleep 1
@@ -95,5 +97,9 @@ jobs:
           docker logs homerewind-ui
           curl -fsS http://127.0.0.1:8099/ | grep -q "1 snapshot"
           curl -fsS http://127.0.0.1:8099/static/htmx.min.js | grep -q htmx
-          docker logs homerewind-ui 2>&1 | grep -q "Web UI listening on port 8099"
+          docker logs homerewind-ui 2>&1 | grep -q "Web UI listening on port 8099 (rollback enabled)"
+          sha="$(curl -fsS http://127.0.0.1:8099/ | grep -o 'snapshot/[0-9a-f]\{40\}' | head -n 1)"
+          curl -fsS "http://127.0.0.1:8099/${sha}" | grep -q "restore?ref="
+          curl -fsS "http://127.0.0.1:8099/restore?ref=${sha#snapshot/}&path=automations.yaml" \
+            | grep -q "Fake"
           docker rm -f homerewind-ui
