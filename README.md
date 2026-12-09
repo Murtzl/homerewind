@@ -6,7 +6,7 @@ HomeRewind is a Home Assistant add-on that keeps a git history of your
 automations, scripts, scenes, dashboards and UI helpers, so you can see what
 changed and when.
 
-> **Status: v0.4.** Snapshots follow file changes, and a web UI in the Home
+> **Status: v0.5.** Snapshots follow file changes, and a web UI in the Home
 > Assistant sidebar shows the history, diffs and search. Single automations,
 > scripts, scenes, helpers and dashboards can be restored from any snapshot
 > through the Home Assistant API.
@@ -41,7 +41,9 @@ Assistant's own API, which validates and reloads the item.
 
 **Tracked:** `automations.yaml`, `scripts.yaml`, `scenes.yaml`,
 `.storage/lovelace*`, `.storage/input_*`, `.storage/counter`, `.storage/timer`,
-`.storage/schedule`.
+`.storage/schedule`, the area/floor/label/category/device/entity registries,
+`.storage/zone`, `.storage/person`, plus any YAML files you list in the
+`extra_files` option (e.g. `packages/*.yaml`).
 
 **Never tracked:** `secrets.yaml`, `.storage/auth*`, `.storage/onboarding`,
 `.storage/cloud`, and any file that looks like it contains a token, password,

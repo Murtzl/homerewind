@@ -16,6 +16,7 @@ from homerewind.gitrepo import GitError, GitRepo
 from homerewind.haapi import DEFAULT_URL, HAClient
 from homerewind.service import SnapshotService
 from homerewind.snapshot import SnapshotAborted, SnapshotResult
+from homerewind.tracking import MAX_EXTRA_PATTERNS, validate_extra
 from homerewind.watcher import MODES, run_watch
 
 if TYPE_CHECKING:
@@ -36,6 +37,13 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=Path(os.environ.get("HOMEREWIND_SOURCE", DEFAULT_SOURCE)),
         help=f"Home Assistant config directory (default: {DEFAULT_SOURCE})",
+    )
+    parser.add_argument(
+        "--extra",
+        action="append",
+        default=[],
+        metavar="PATTERN",
+        help="also track YAML files matching PATTERN, e.g. 'packages/*.yaml' (repeatable)",
     )
     parser.add_argument(
         "--repo",
@@ -209,7 +217,7 @@ def _snapshot_and_report(service: SnapshotService) -> int:
 
 def _cmd_snapshot(args: argparse.Namespace) -> int:
     report = _reporter(args.repo, args.show_log, args.all_warnings)
-    return _snapshot_and_report(SnapshotService(args.source, args.repo, report))
+    return _snapshot_and_report(SnapshotService(args.source, args.repo, report, extra=args.extra))
 
 
 def _cmd_watch(args: argparse.Namespace) -> int:
@@ -218,7 +226,9 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
-    service = SnapshotService(args.source, args.repo, _reporter(args.repo, args.show_log))
+    service = SnapshotService(
+        args.source, args.repo, _reporter(args.repo, args.show_log), extra=args.extra
+    )
 
     def snapshot() -> None:
         # A failing snapshot must not end the watcher; the next one may work.
@@ -241,6 +251,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
             quiet=args.debounce,
             max_wait=args.max_wait,
             interval=args.interval * 60 if args.interval > 0 else None,
+            extra=args.extra,
             stop=stop,
             out=sys.stdout,
             err=sys.stderr,
@@ -258,7 +269,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     stop = threading.Event()
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    ui = _start_ui(args, SnapshotService(args.source, args.repo, _reporter(args.repo)))
+    service = SnapshotService(args.source, args.repo, _reporter(args.repo), extra=args.extra)
+    ui = _start_ui(args, service)
     if ui is None:
         return 1
     try:
@@ -285,8 +297,25 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _extra_patterns(raw: list[str]) -> tuple[str, ...]:
+    """Validated extra patterns; invalid ones are reported and ignored."""
+    patterns: list[str] = []
+    for pattern in raw:
+        try:
+            patterns.append(validate_extra(pattern))
+        except ValueError as err:
+            print(f"WARNING: ignoring extra pattern {pattern!r}: {err}", file=sys.stderr)
+    if len(patterns) > MAX_EXTRA_PATTERNS:
+        print(
+            f"WARNING: only the first {MAX_EXTRA_PATTERNS} extra patterns are used",
+            file=sys.stderr,
+        )
+    return tuple(dict.fromkeys(patterns[:MAX_EXTRA_PATTERNS]))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    args.extra = _extra_patterns(args.extra)
     handlers = {
         "snapshot": _cmd_snapshot,
         "watch": _cmd_watch,

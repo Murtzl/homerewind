@@ -101,6 +101,14 @@ homerewind/                  The add-on folder (= Docker build context)
   touching that path is authored by the ingress user (`X-Remote-User-*`).
   Refused: YAML tags (`!include`, `!secret`), credential-like content,
   `Sec-Fetch-Site` cross-site/same-site. Option `rollback` (default true).
+- **Tracking scope** (v0.5): built-in patterns plus registries, zone, person.
+  `extra_files` option -> repeated `--extra` CLI args, validated by
+  `tracking.validate_extra` (relative, `.yaml`/`.yml`, no `..`, no hidden
+  parts). `*` stays in one folder, `**/` spans folders (own matcher, not
+  fnmatch). Denylist and credential scan apply to extras. `discover` skips
+  files under symlinked folders. The watcher watches each extra pattern's
+  static folder: flat, or recursively (second watchfiles thread) if the
+  pattern has a wildcard folder. Extras and registries are not restorable.
 - **Attribution:** HA does not pass a user context when automations, scripts,
   scenes, helpers or dashboards are saved (config views reload without
   context; collection/lovelace WS handlers fire no user event; checked in core
@@ -147,8 +155,11 @@ pytest
 - **v0.3: web UI via ingress.** FastAPI + HTMX served through Home Assistant
   ingress (`ingress: true`, `panel_icon`): timeline of snapshots, per-file
   diffs, search. Read-only at first.
-- **v0.4 (current): rollback + user attribution.** Restore single items
+- **v0.4: rollback + user attribution.** Restore single items
   through the Home Assistant API (config mapping stays read-only), with
   preview, confirmation and a snapshot before each restore. Restores are
   credited to the ingress user. Event-based attribution of other changes is
   not possible (see Architecture).
+- **v0.5 (current): more tracking.** Registries (area, floor, label,
+  category, device, entity), zones, persons; optional `extra_files`
+  allowlist for the user's own YAML (packages). Denylist stays hard.

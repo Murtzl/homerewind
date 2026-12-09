@@ -1,7 +1,9 @@
 """Which files HomeRewind tracks, and which it must never track.
 
 The denylist is hard-coded on purpose: it is a safety net, not a preference,
-so it cannot be changed through add-on options.
+so it cannot be changed through add-on options. Users can add their own YAML
+files (``extra`` patterns, e.g. ``packages/*.yaml``), but the denylist and the
+credential scan still apply to them.
 """
 
 from __future__ import annotations
@@ -26,7 +28,22 @@ TRACKED_PATTERNS: tuple[str, ...] = (
     ".storage/input_text",
     ".storage/schedule",
     ".storage/timer",
+    # Registries: what areas, floors, labels, categories, devices and
+    # entities exist and how they are named and assigned.
+    ".storage/core.area_registry",
+    ".storage/core.category_registry",
+    ".storage/core.device_registry",
+    ".storage/core.entity_registry",
+    ".storage/core.floor_registry",
+    ".storage/core.label_registry",
+    # Zones and persons created in the UI.
+    ".storage/person",
+    ".storage/zone",
 )
+
+# Extra patterns may only name YAML files outside hidden folders.
+_EXTRA_SUFFIXES = (".yaml", ".yml")
+MAX_EXTRA_PATTERNS = 20
 
 # Paths that are NEVER tracked, whatever TRACKED_PATTERNS says.
 # Matched against the relative path and against the bare file name.
@@ -74,12 +91,83 @@ def is_denied(rel_path: str | PurePosixPath) -> bool:
     )
 
 
-def is_tracked(rel_path: str | PurePosixPath) -> bool:
-    """Return True if a path matches a tracked pattern and is not denied."""
+def validate_extra(pattern: str) -> str:
+    """Check a user-supplied pattern; return it normalised or raise ValueError.
+
+    Allowed: relative glob patterns for ``*.yaml``/``*.yml`` files, e.g.
+    ``packages/*.yaml`` or ``packages/**/*.yaml``. Not allowed: absolute paths,
+    ``..``, backslashes, and hidden files or folders (``.storage``, ``.git``).
+    """
+    value = pattern.strip()
+    if not value or len(value) > 200:
+        raise ValueError("pattern is empty or too long")
+    if value.startswith("/") or "\\" in value or "\x00" in value:
+        raise ValueError("pattern must be a relative path inside the config folder")
+    parts = value.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValueError("pattern must not contain empty, '.' or '..' parts")
+    if any(part.startswith(".") for part in parts):
+        raise ValueError("hidden files and folders (like .storage) cannot be added")
+    if not parts[-1].lower().endswith(_EXTRA_SUFFIXES) or "**" in parts[-1]:
+        raise ValueError("pattern must end in a .yaml or .yml file name")
+    return value
+
+
+def _glob_regex(pattern: str) -> re.Pattern[str]:
+    """``*`` and ``?`` stay within one folder, ``**/`` spans any number of folders."""
+    out = []
+    i = 0
+    while i < len(pattern):
+        if pattern.startswith("**/", i):
+            out.append("(?:[^/]+/)*")
+            i += 3
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out))
+
+
+def matches_extra(rel_path: str, extra: tuple[str, ...]) -> bool:
+    return any(_glob_regex(pattern).fullmatch(rel_path) for pattern in extra)
+
+
+def is_tracked(rel_path: str | PurePosixPath, extra: tuple[str, ...] = ()) -> bool:
+    """Return True if a path matches a tracked or extra pattern and is not denied."""
     posix = _as_posix(rel_path)
     if is_denied(posix):
         return False
-    return any(fnmatchcase(posix, pattern) for pattern in TRACKED_PATTERNS)
+    if any(fnmatchcase(posix, pattern) for pattern in TRACKED_PATTERNS):
+        return True
+    return bool(extra) and matches_extra(posix, extra)
+
+
+def extra_watch_dirs(extra: tuple[str, ...]) -> tuple[set[str], set[str]]:
+    """Folders to watch for extra patterns: (non-recursive, recursive), relative.
+
+    A folder is the part of a pattern before its first wildcard. Patterns
+    with a wildcard in a folder name, or ``**``, need a recursive watch.
+    """
+    flat: set[str] = set()
+    deep: set[str] = set()
+    for pattern in extra:
+        parts = pattern.split("/")
+        static: list[str] = []
+        for part in parts[:-1]:
+            if any(c in part for c in "*?["):
+                break
+            static.append(part)
+        folder = "/".join(static)
+        if len(static) == len(parts) - 1:
+            flat.add(folder)
+        else:
+            deep.add(folder)
+    return flat, deep
 
 
 def find_secret(text: str) -> str | None:
@@ -98,14 +186,18 @@ def find_secret(text: str) -> str | None:
     return None
 
 
-def discover(source: Path) -> list[str]:
+def discover(source: Path, extra: tuple[str, ...] = ()) -> list[str]:
     """List tracked files in the source directory as sorted relative POSIX paths."""
     found: set[str] = set()
-    for pattern in TRACKED_PATTERNS:
+    for pattern in (*TRACKED_PATTERNS, *extra):
         for path in source.glob(pattern):
             if not path.is_file() or path.is_symlink():
                 continue
-            rel = path.relative_to(source).as_posix()
-            if is_tracked(rel):
+            rel_path = path.relative_to(source)
+            # Never follow a symlinked folder out of the config directory.
+            if any((source / parent).is_symlink() for parent in rel_path.parents[:-1]):
+                continue
+            rel = rel_path.as_posix()
+            if is_tracked(rel, extra):
                 found.add(rel)
     return sorted(found)

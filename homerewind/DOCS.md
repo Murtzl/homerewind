@@ -69,6 +69,33 @@ helper or dashboard, so other snapshots have no author.
 - `automations.yaml`, `scripts.yaml`, `scenes.yaml`
 - `.storage/lovelace*` (dashboards)
 - UI helpers: `.storage/input_*`, `.storage/counter`, `.storage/timer`, `.storage/schedule`
+- Registries: areas, floors, labels, categories, devices and entities
+  (`.storage/core.area_registry`, `core.floor_registry`, `core.label_registry`,
+  `core.category_registry`, `core.device_registry`, `core.entity_registry`),
+  so renames, area and label assignments and disabled entities show up
+- Zones and persons created in the UI (`.storage/zone`, `.storage/person`)
+- Your own YAML files listed in `extra_files` (see below)
+
+Registries, zones, persons and `extra_files` are versioned and searchable, but
+cannot be restored from the UI.
+
+### Extra files
+
+`extra_files` takes patterns relative to the config folder, for example:
+
+```yaml
+extra_files:
+  - packages/*.yaml
+  - packages/**/*.yaml
+  - templates.yaml
+```
+
+`*` matches within one folder, `**/` any number of folders. Only `.yaml` and
+`.yml` files outside hidden folders can be added: `.storage` stays limited to the
+files listed above. Invalid patterns are ignored with a warning in the log. The
+denylist and the credential check apply to these files too, so a package with
+a plain-text password is skipped (use `!secret`). Removing a pattern removes its
+files from the next snapshot; their history stays.
 
 ## Never tracked
 
@@ -85,6 +112,7 @@ The configuration folder is mounted read-only: HomeRewind never changes it.
 | `snapshot_interval` | `60` | Minutes between fallback snapshots (1 to 1440). |
 | `watch_mode` | `auto` | How changes are detected: `inotify`, `polling` (checks every 5 seconds), or `auto` (inotify, polling if inotify fails). |
 | `rollback` | `true` | Allow restoring items from the web UI. `false` makes the UI read-only. |
+| `extra_files` | `[]` | Additional YAML files to track, as patterns (see *Extra files*). |
 
 ## Log output
 

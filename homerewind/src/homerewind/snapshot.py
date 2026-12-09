@@ -57,7 +57,10 @@ class SnapshotResult:
 
 
 def take_snapshot(
-    source: Path, repo_path: Path, attribute: Attributor | None = None
+    source: Path,
+    repo_path: Path,
+    attribute: Attributor | None = None,
+    extra: tuple[str, ...] = (),
 ) -> SnapshotResult:
     """Mirror the tracked files of ``source`` into the repo at ``repo_path``.
 
@@ -72,7 +75,8 @@ def take_snapshot(
     - Denylisted paths are removed from the work tree if they ever appear.
 
     ``attribute`` may name an author and subject for the commit, given the
-    changed paths; by default the commit is made as HomeRewind.
+    changed paths; by default the commit is made as HomeRewind. ``extra``:
+    user patterns tracked in addition to the built-in ones.
     """
     source = source.resolve()
     repo_path = repo_path.resolve()
@@ -81,7 +85,7 @@ def take_snapshot(
     if repo_path == source or repo_path.is_relative_to(source) or source.is_relative_to(repo_path):
         raise SnapshotAborted("source and repository directories must not overlap")
 
-    candidates = discover(source)
+    candidates = discover(source, extra)
     if not candidates:
         raise SnapshotAborted(f"no tracked files found in {source}")
 
