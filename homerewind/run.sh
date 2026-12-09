@@ -28,6 +28,16 @@ if bashio::config.true 'rollback'; then
     ROLLBACK=(--rollback)
 fi
 
-exec homerewind --source /homeassistant --repo /data/repo \
+# Extra YAML files to track (e.g. packages/*.yaml); validated by homerewind.
+EXTRA=()
+if bashio::config.has_value 'extra_files'; then
+    while IFS= read -r pattern; do
+        if [[ -n "${pattern}" ]]; then
+            EXTRA+=(--extra "${pattern}")
+        fi
+    done <<< "$(bashio::config 'extra_files')"
+fi
+
+exec homerewind --source /homeassistant --repo /data/repo "${EXTRA[@]}" \
     watch --mode "${MODE}" --interval "${INTERVAL}" --show-log 5 \
     --ui-port 8099 --ui-allow 172.30.32.2 "${ROLLBACK[@]}"

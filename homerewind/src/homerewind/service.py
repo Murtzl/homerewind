@@ -37,9 +37,11 @@ class SnapshotService:
         repo: Path,
         report: Callable[[SnapshotResult], None] | None = None,
         clock: Callable[[], float] = time.monotonic,
+        extra: tuple[str, ...] = (),
     ) -> None:
         self.source = source
         self.repo = repo
+        self.extra = extra
         self._report = report
         self._clock = clock
         self._lock = threading.Lock()
@@ -71,7 +73,7 @@ class SnapshotService:
     def snapshot(self) -> SnapshotResult:
         """Take a snapshot now. Raises SnapshotAborted or GitError like take_snapshot."""
         with self._lock:
-            result = take_snapshot(self.source, self.repo, self._attribute)
+            result = take_snapshot(self.source, self.repo, self._attribute, self.extra)
         if self._report is not None:
             self._report(result)
         return result

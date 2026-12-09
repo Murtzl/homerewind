@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+- Tracks the area, floor, label, category, device and entity registries, and
+  zones and persons created in the UI. Renames, area and label assignments
+  and disabled entities now show up in the history.
+- New option `extra_files`: patterns for your own YAML files, e.g.
+  `packages/*.yaml` or `packages/**/*.yaml`. The denylist and the credential
+  check still apply; hidden folders such as `.storage` cannot be added.
+  Matching folders are watched for changes as well.
+
 ## 0.4.0
 
 - Rollback: restore a single automation, script, scene, UI helper or dashboard
