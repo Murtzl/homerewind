@@ -23,6 +23,12 @@ case "${MODE}" in
         ;;
 esac
 
+ALERT="$(bashio::config 'alert_threshold' '3')"
+if ! [[ "${ALERT}" =~ ^[0-9]+$ ]]; then
+    bashio::log.warning "Invalid alert_threshold '${ALERT}', using 3"
+    ALERT=3
+fi
+
 ROLLBACK=()
 if bashio::config.true 'rollback'; then
     ROLLBACK=(--rollback)
@@ -40,4 +46,5 @@ fi
 
 exec homerewind --source /homeassistant --repo /data/repo "${EXTRA[@]}" \
     watch --mode "${MODE}" --interval "${INTERVAL}" --show-log 5 \
+    --alert-threshold "${ALERT}" \
     --ui-port 8099 --ui-allow 172.30.32.2 "${ROLLBACK[@]}"

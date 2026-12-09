@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
@@ -79,6 +79,17 @@ def _base_href(request: Request) -> str:
     if not _INGRESS_PATH_RE.fullmatch(ingress):
         ingress = ""
     return ingress + "/"
+
+
+def _same_origin(request: Request) -> bool:
+    """Browsers mark cross-site form posts; those are refused outright."""
+    return request.headers.get("sec-fetch-site", "same-origin") in ("same-origin", "none")
+
+
+async def _read_form(request: Request) -> dict[str, str]:
+    """A small url-encoded form (no python-multipart needed)."""
+    body = (await request.body())[:8192].decode("utf-8", "replace")
+    return {k: v[0] for k, v in urllib.parse.parse_qs(body, keep_blank_values=True).items()}
 
 
 def _ingress_user(request: Request) -> tuple[str, str]:
@@ -166,6 +177,7 @@ def create_app(
             snapshots, error = [], "The search could not be run. Try a different text."
         return {
             "snapshots": snapshots[:PAGE_SIZE],
+            "notes": history.notes(repo, [snap.sha for snap in snapshots[:PAGE_SIZE]]),
             "more": len(snapshots) > PAGE_SIZE,
             "next_skip": skip + PAGE_SIZE,
             "first_page": skip == 0,
@@ -218,7 +230,21 @@ def create_app(
             snapshot=history.get_snapshot(repo, sha),
             stats=stats,
             open_paths={s.path for s in stats if expand and s.added + s.removed <= OPEN_MAX_LINES},
+            note=history.notes(repo, [sha]).get(sha, ""),
+            max_note=history.MAX_NOTE_CHARS,
         )
+
+    @app.post("/snapshot/{ref}/note")
+    async def snapshot_note(request: Request, ref: str) -> Response:
+        if not _same_origin(request):
+            return PlainTextResponse("Forbidden", status_code=403)
+        try:
+            sha = history.resolve_snapshot(repo, ref)
+        except history.NotFound:
+            return not_found(request, f"Snapshot {ref} does not exist.")
+        form = await _read_form(request)
+        await run_in_threadpool(history.set_note, repo, sha, form.get("note", ""))
+        return RedirectResponse(f"{_base_href(request)}snapshot/{sha}", status_code=303)
 
     @app.get("/snapshot/{ref}/diff", response_class=HTMLResponse)
     def snapshot_diff(request: Request, ref: str, path: str = "") -> HTMLResponse:
@@ -321,11 +347,9 @@ def _add_restore_routes(
 
     @app.post("/restore", response_class=HTMLResponse)
     async def restore_run(request: Request) -> HTMLResponse:
-        # Browsers mark cross-site form posts; refuse them outright.
-        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        if not _same_origin(request):
             return failed(request, "Request refused.", status_code=403)
-        body = (await request.body())[:8192].decode("utf-8", "replace")
-        form = {k: v[0] for k, v in urllib.parse.parse_qs(body).items()}
+        form = await _read_form(request)
         ref, path, item = form.get("ref", ""), form.get("path", ""), form.get("item", "")
         token = form.get("token", "")
         name, user_id = _ingress_user(request)

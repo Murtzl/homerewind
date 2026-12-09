@@ -92,3 +92,7 @@ button:hover { border-color: var(--accent); }
 button.danger { background: var(--del-fg); color: #fff; border-color: var(--del-fg); font-weight: 600; }
 button.danger:hover { filter: brightness(1.1); }
 .what .subject { display: block; margin: .1rem 0 0; }
+.note { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: 0 0 .6rem; }
+.note label { color: var(--muted); }
+.note input { flex: 1 1 18rem; }
+.what .note-text { display: block; margin: .1rem 0 0; font-style: italic; }

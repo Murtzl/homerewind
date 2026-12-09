@@ -32,7 +32,8 @@ homerewind/                  The add-on folder (= Docker build context)
     tracking.py              Tracked patterns, hard-coded denylist, credential scan
     validate.py              YAML/JSON parse checks (accepts HA's !include etc.)
     gitrepo.py               Thin subprocess wrapper around git
-    history.py               Read-only git queries for the UI (log, diffs, search)
+    history.py               Git queries for the UI (log, diffs, search) and snapshot notes
+    alerts.py                Deletion alert: persistent notification after mass deletions
     service.py               SnapshotService: lock shared by watcher and UI, attribution
     restore.py               Per-item parsing, comparison and restore via the HA API
     haapi.py                 HA client: REST + one-shot WebSocket via the Supervisor proxy
@@ -109,6 +110,13 @@ homerewind/                  The add-on folder (= Docker build context)
   files under symlinked folders. The watcher watches each extra pattern's
   static folder: flat, or recursively (second watchfiles thread) if the
   pattern has a wildcard folder. Extras and registries are not restorable.
+- **Safety net** (v0.6): `alerts.Alerter` runs in the snapshot report
+  callback; counts restorable items removed vs. the parent commit (via
+  `restore.parse_items`) and posts `persistent_notification/create` at or
+  above `alert_threshold` (skipped for attributed/restore commits; errors only
+  logged). Notes: `git notes --ref=refs/notes/homerewind`, max 500 chars,
+  control chars stripped, POST `/snapshot/{ref}/note` (same-origin check,
+  303 to the ingress-relative URL). Notes never touch the work tree.
 - **Attribution:** HA does not pass a user context when automations, scripts,
   scenes, helpers or dashboards are saved (config views reload without
   context; collection/lovelace WS handlers fire no user event; checked in core
@@ -160,6 +168,10 @@ pytest
   preview, confirmation and a snapshot before each restore. Restores are
   credited to the ingress user. Event-based attribution of other changes is
   not possible (see Architecture).
-- **v0.5 (current): more tracking.** Registries (area, floor, label,
+- **v0.5: more tracking.** Registries (area, floor, label,
   category, device, entity), zones, persons; optional `extra_files`
   allowlist for the user's own YAML (packages). Denylist stays hard.
+- **v0.6 (current): safety net.** Deletion alerts in HA, snapshot notes.
+  Next ideas: impact check (entities removed from the registry but still
+  referenced in automations/scripts/dashboards), HA service + sensor,
+  optional offsite push and pruning, v1.0.
