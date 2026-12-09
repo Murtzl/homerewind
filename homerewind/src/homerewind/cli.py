@@ -99,6 +99,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="snapshot at the latest SEC seconds after the first change (default: 60)",
     )
     watch.add_argument("--show-log", type=int, default=0, metavar="N", help="as for snapshot")
+    watch.add_argument(
+        "--alert-threshold",
+        type=int,
+        default=0,
+        metavar="N",
+        help="notify Home Assistant when a snapshot deletes N or more items "
+        "(needs SUPERVISOR_TOKEN; 0 disables, the default)",
+    )
     _add_ui_arguments(watch, default_port=0)
 
     serve = sub.add_parser("serve", help="run only the web UI (runs until stopped)")
@@ -146,6 +154,15 @@ def _add_ui_arguments(parser: argparse.ArgumentParser, default_port: int) -> Non
     )
 
 
+def _ha_client(args: argparse.Namespace, feature: str) -> HAClient | None:
+    client = HAClient.from_env(args.ha_url)
+    if client is None:
+        print(
+            f"WARNING: {feature} is off, SUPERVISOR_TOKEN is not set", file=sys.stderr, flush=True
+        )
+    return client
+
+
 def _start_ui(args: argparse.Namespace, service: SnapshotService) -> UiServer | None:
     """Start the web UI if a port is set; return the server or None."""
     if args.ui_port <= 0:
@@ -153,15 +170,7 @@ def _start_ui(args: argparse.Namespace, service: SnapshotService) -> UiServer | 
     # Imported here so the snapshot/log/diff commands stay fast.
     from homerewind.web.server import UiServer
 
-    client = None
-    if args.rollback:
-        client = HAClient.from_env(args.ha_url)
-        if client is None:
-            print(
-                "WARNING: rollback is off, SUPERVISOR_TOKEN is not set",
-                file=sys.stderr,
-                flush=True,
-            )
+    client = _ha_client(args, "rollback") if args.rollback else None
     server = UiServer(
         args.repo,
         args.ui_host,
@@ -226,9 +235,20 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
-    service = SnapshotService(
-        args.source, args.repo, _reporter(args.repo, args.show_log), extra=args.extra
-    )
+    report = _reporter(args.repo, args.show_log)
+    if args.alert_threshold > 0:
+        client = _ha_client(args, "the deletion alert")
+        if client is not None:
+            from homerewind.alerts import Alerter
+
+            alert = Alerter(GitRepo(args.repo), client, args.alert_threshold)
+            print_report = report
+
+            def report(result: SnapshotResult) -> None:
+                print_report(result)
+                alert(result)
+
+    service = SnapshotService(args.source, args.repo, report, extra=args.extra)
 
     def snapshot() -> None:
         # A failing snapshot must not end the watcher; the next one may work.

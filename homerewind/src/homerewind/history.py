@@ -268,6 +268,44 @@ def file_content(
     return text, False
 
 
+NOTES_REF = "refs/notes/homerewind"
+MAX_NOTE_CHARS = 500
+_NOTE_UNSAFE_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def clean_note(text: str) -> str:
+    """A note as stored: no control characters, normalised newlines, bounded length."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _NOTE_UNSAFE_RE.sub("", text).strip()
+    return text[:MAX_NOTE_CHARS].strip()
+
+
+def notes(repo: GitRepo, shas: list[str]) -> dict[str, str]:
+    """Notes of the given snapshots (full shas), if any."""
+    if not shas or not repo.has_commits():
+        return {}
+    listed = repo.run("notes", f"--ref={NOTES_REF}", "list", check=False)
+    if listed.returncode != 0:
+        return {}
+    wanted = set(shas)
+    found: dict[str, str] = {}
+    for line in listed.stdout.splitlines():
+        blob, _, commit = line.partition(" ")
+        if commit in wanted:
+            text = repo.run("cat-file", "blob", blob, check=False).stdout
+            found[commit] = clean_note(text)
+    return found
+
+
+def set_note(repo: GitRepo, sha: str, text: str) -> None:
+    """Attach a note to a snapshot; an empty text removes it."""
+    text = clean_note(text)
+    if text:
+        repo.run("notes", f"--ref={NOTES_REF}", "add", "--force", "-m", text, sha)
+    else:
+        repo.run("notes", f"--ref={NOTES_REF}", "remove", "--ignore-missing", sha)
+
+
 def tracked_files(repo: GitRepo) -> list[str]:
     """Files in the latest snapshot."""
     if not repo.has_commits():

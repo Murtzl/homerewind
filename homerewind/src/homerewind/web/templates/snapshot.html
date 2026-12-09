@@ -3,6 +3,12 @@
 {% block content %}
 <h1>Snapshot <code>{{ snapshot.short }}</code></h1>
 {% if snapshot.by_user %}<p class="subject">{{ snapshot.subject }} &middot; <span class="by">{{ snapshot.by_user }}</span></p>{% endif %}
+<form class="note" method="post" action="snapshot/{{ snapshot.sha }}/note">
+  <label for="note">Note</label>
+  <input id="note" type="text" name="note" value="{{ note }}" maxlength="{{ max_note }}"
+         placeholder="e.g. before reworking the heating">
+  <button type="submit">Save</button>
+</form>
 <p class="meta">{{ snapshot.date | datetime }} &middot; {{ snapshot.date | ago }} &middot; {{ stats | length }} file{{ "" if stats | length == 1 else "s" }} changed</p>
 {% for f in stats %}
 <details class="file" id="{{ f.path }}" {{ "open" if f.path in open_paths }}>

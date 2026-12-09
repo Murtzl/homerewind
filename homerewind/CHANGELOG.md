@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Deletion alerts: when one snapshot removes several automations, scripts,
+  scenes, helpers or dashboards (option `alert_threshold`, default 3), a
+  Home Assistant notification lists them. Restores never trigger it; `0`
+  turns it off.
+- Notes: add a short note to any snapshot from its page; notes show up in the
+  timeline.
+
 ## 0.5.0
 
 - Tracks the area, floor, label, category, device and entity registries, and

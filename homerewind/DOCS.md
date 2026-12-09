@@ -27,6 +27,20 @@ add-on's **Info** tab. Check this after installing or updating the add-on.
   example an entity ID (case-sensitive). *In file names* finds snapshots that
   changed a file whose path contains the text.
 
+## Notes
+
+Every snapshot page has a **Note** field, for example "before reworking the
+heating". Notes show up in the timeline, so you can find the state you want to
+go back to. They are stored in the HomeRewind repository (part of backups) and
+never change your configuration.
+
+## Deletion alerts
+
+If one snapshot removes `alert_threshold` or more automations, scripts,
+scenes, helpers or dashboards (default 3), HomeRewind creates a notification in
+Home Assistant listing what disappeared. Restores done in HomeRewind never
+trigger it. Set `alert_threshold` to `0` to turn it off.
+
 ## Restoring an item
 
 On a snapshot, click **restore…** next to a file. HomeRewind lists the
@@ -113,6 +127,7 @@ The configuration folder is mounted read-only: HomeRewind never changes it.
 | `watch_mode` | `auto` | How changes are detected: `inotify`, `polling` (checks every 5 seconds), or `auto` (inotify, polling if inotify fails). |
 | `rollback` | `true` | Allow restoring items from the web UI. `false` makes the UI read-only. |
 | `extra_files` | `[]` | Additional YAML files to track, as patterns (see *Extra files*). |
+| `alert_threshold` | `3` | Notify Home Assistant when a snapshot deletes this many items or more; `0` turns it off. |
 
 ## Log output
 
