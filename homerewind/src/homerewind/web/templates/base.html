@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="{{ base_href }}">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false}'>
+  <title>{% block title %}HomeRewind{% endblock %}</title>
+  <link rel="stylesheet" href="static/style.css?v={{ version }}">
+  <script src="static/htmx.min.js?v={{ version }}" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">HomeRewind</a>
+    <nav>
+      <a href="./">Timeline</a>
+      <a href="files">Files</a>
+    </nav>
+    <span class="count">{{ total }} snapshot{{ "" if total == 1 else "s" }}</span>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>HomeRewind {{ version }} &middot; read-only</footer>
+</body>
+</html>

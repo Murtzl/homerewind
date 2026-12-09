@@ -26,14 +26,19 @@ homerewind/                  The add-on folder (= Docker build context)
   DOCS.md, CHANGELOG.md      Shown in the Home Assistant add-on UI
   pyproject.toml             Python package, ruff and pytest config
   src/homerewind/
-    cli.py                   argparse CLI: snapshot, watch, log, diff
+    cli.py                   argparse CLI: snapshot, watch, serve, log, diff
     watcher.py               watchfiles event source, debounce, fallback timer
     snapshot.py              Mirror tracked files into the repo, commit changes
     tracking.py              Tracked patterns, hard-coded denylist, credential scan
     validate.py              YAML/JSON parse checks (accepts HA's !include etc.)
     gitrepo.py               Thin subprocess wrapper around git
+    history.py               Read-only git queries for the UI (log, diffs, search)
+    web/app.py               FastAPI app: pages, htmx fragments, client IP guard
+    web/server.py            uvicorn in a background thread
+    web/templates/, static/  Jinja2 templates, style.css, vendored htmx.min.js
   tests/                     pytest; fixtures in conftest.py are synthetic
 .github/workflows/ci.yml     ruff + pytest (3.12, 3.13), image build amd64/arm64
+                             with CLI, watcher and web UI smoke tests
 ```
 
 ## Architecture
@@ -73,9 +78,18 @@ homerewind/                  The add-on folder (= Docker build context)
   (5 s) if inotify fails. A missing watch path does not raise in watchfiles,
   it just yields nothing; the fallback covers that. The initial poll scan
   takes up to ~1 s, so tests wait before writing.
+- **Web UI** (`web/`, v0.3): read-only, runs in the `watch` process via
+  `--ui-port 8099` (uvicorn thread, access log off). Ingress (`ingress: true`,
+  port 8099). `run.sh` passes `--ui-allow 172.30.32.2`, so only the Supervisor's
+  ingress gateway is served. All links are relative to a `<base href>` built
+  from a validated `X-Ingress-Path` header. htmx 2.0.11 is vendored (no CDN);
+  CSP forbids inline script/style, so htmx runs with `includeIndicatorStyles`
+  and `allowEval` off. User input reaches git only as validated snapshot ids
+  (hex) and paths (`history.valid_path`, passed as `:(literal)` pathspecs).
 - **Logging contract:** the CLI prints to stdout only when a commit was made,
   and to stderr for new warnings and errors. `watch` adds one startup line
-  naming the watch mode. Output is unbuffered (`PYTHONUNBUFFERED`).
+  naming the watch mode, and one for the web UI. Output is unbuffered
+  (`PYTHONUNBUFFERED`).
 - **Exit codes:** 0 success (with or without commit), 1 git error, 2 snapshot
   aborted.
 
@@ -107,11 +121,11 @@ pytest
 
 - **v0.1:** CLI `snapshot` / `log` / `diff`, snapshot loop every
   `snapshot_interval` minutes, denylist, parse validation, abort rules.
-- **v0.2 (current): file watcher with debounce.** Replace polling with inotify (e.g.
+- **v0.2: file watcher with debounce.** Replace polling with inotify (e.g.
   `watchfiles`) on the tracked paths; debounce bursts (HA rewrites `.storage`
   files in several steps) into one snapshot; keep a slow periodic snapshot as a
   fallback for missed events.
-- **v0.3: web UI via ingress.** FastAPI + HTMX served through Home Assistant
+- **v0.3 (current): web UI via ingress.** FastAPI + HTMX served through Home Assistant
   ingress (`ingress: true`, `panel_icon`): timeline of snapshots, per-file
   diffs, search. Read-only at first.
 - **v0.4: rollback + user attribution.** Restore a file version through the
@@ -119,4 +133,6 @@ pytest
   automation/script/scene config endpoints and reload services, lovelace via
   WebSocket), so the config mapping can stay read-only. Attribute changes to a
   user by listening to HA events and reading `context.user_id`, and record the
-  user in the commit author.
+  user in the commit author. Ingress requests carry `X-Remote-User-Id` /
+  `-Name` / `-Display-Name` (set by the Supervisor, not guaranteed) for
+  actions taken in the UI.

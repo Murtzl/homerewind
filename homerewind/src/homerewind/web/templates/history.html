@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ path }} - HomeRewind{% endblock %}
+{% block content %}
+<h1>History of <code>{{ path }}</code></h1>
+<div class="timeline">
+  {% include "_rows.html" %}
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% if error %}<p class="empty">{{ error }}</p>{% endif %}
+{% for s in snapshots %}
+<article class="row">
+  <a class="when" href="snapshot/{{ s.sha }}" title="{{ s.date | datetime }}">
+    <span class="date">{{ s.date | datetime }}</span>
+    <span class="ago">{{ s.date | ago }}</span>
+  </a>
+  <div class="what">
+    <a class="sha" href="snapshot/{{ s.sha }}">{{ s.short }}</a>
+    <ul class="files">
+      {% for f in s.files %}
+      <li><span class="badge {{ f.label }}">{{ f.label }}</span>
+        <a href="snapshot/{{ s.sha }}#{{ f.path }}">{{ f.path }}</a></li>
+      {% endfor %}
+    </ul>
+  </div>
+</article>
+{% else %}
+{% if not error and first_page %}
+<p class="empty">{% if q %}Nothing found.{% else %}No snapshots yet. The first one is taken when the add-on starts.{% endif %}</p>
+{% endif %}
+{% endfor %}
+{% if more %}
+<div class="more">
+  <button hx-get="snapshots?skip={{ next_skip }}&amp;q={{ q | urlencode }}&amp;mode={{ mode }}&amp;path={{ path | urlencode }}"
+          hx-target="closest .more" hx-swap="outerHTML">Load more</button>
+</div>
+{% endif %}

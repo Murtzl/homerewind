@@ -1,0 +1,22 @@
+{% if diff is none %}
+<p class="empty">This file is not part of the snapshot.</p>
+{% elif diff.binary %}
+<p class="empty">Binary file, no diff shown.</p>
+{% elif not diff.lines %}
+<p class="empty">Empty file.</p>
+{% else %}
+<div class="diff-wrap">
+<table class="diff">
+  {% for l in diff.lines %}
+  {% if l.kind == "hunk" %}
+  <tr class="hunk"><td class="ln"></td><td class="ln"></td><td class="code">{{ l.text }}</td></tr>
+  {% elif l.kind == "meta" %}
+  <tr class="meta"><td class="ln"></td><td class="ln"></td><td class="code">{{ l.text }}</td></tr>
+  {% else %}
+  <tr class="{{ l.kind }}"><td class="ln">{{ l.old if l.old is not none }}</td><td class="ln">{{ l.new if l.new is not none }}</td><td class="code">{{ l.text }}</td></tr>
+  {% endif %}
+  {% endfor %}
+</table>
+</div>
+{% if diff.truncated %}<p class="empty">Diff cut off after {{ diff.lines | length }} lines.</p>{% endif %}
+{% endif %}

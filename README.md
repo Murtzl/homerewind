@@ -6,8 +6,9 @@ HomeRewind is a Home Assistant add-on that keeps a git history of your
 automations, scripts, scenes, dashboards and UI helpers, so you can see what
 changed and when.
 
-> **Status: v0.1.** Snapshots, history and diffs via the command line. File
-> watching, a web UI and rollback are on the [roadmap](CLAUDE.md#roadmap).
+> **Status: v0.3.** Snapshots follow file changes, and a read-only web UI in
+> the Home Assistant sidebar shows the history, diffs and search. Rollback is
+> on the [roadmap](CLAUDE.md#roadmap).
 
 ## Install
 

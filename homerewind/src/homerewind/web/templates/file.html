@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ path }} at {{ snapshot.short }} - HomeRewind{% endblock %}
+{% block content %}
+<h1><code>{{ path }}</code></h1>
+<p class="meta">As of snapshot <a href="snapshot/{{ snapshot.sha }}">{{ snapshot.short }}</a>,
+  {{ snapshot.date | datetime }} &middot; <a href="history?path={{ path | urlencode }}">history</a></p>
+<div class="diff-wrap">
+<table class="diff">
+  {% for line in lines %}
+  <tr class="ctx"><td class="ln">{{ loop.index }}</td><td class="code">{{ line }}</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% if truncated %}<p class="empty">File cut off, it is larger than 1 MB.</p>{% endif %}
+{% endblock %}

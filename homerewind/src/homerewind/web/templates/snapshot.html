@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Snapshot {{ snapshot.short }} - HomeRewind{% endblock %}
+{% block content %}
+<h1>Snapshot <code>{{ snapshot.short }}</code></h1>
+<p class="meta">{{ snapshot.date | datetime }} &middot; {{ snapshot.date | ago }} &middot; {{ stats | length }} file{{ "" if stats | length == 1 else "s" }} changed</p>
+{% for f in stats %}
+<details class="file" id="{{ f.path }}" {{ "open" if f.path in open_paths }}>
+  <summary>
+    <span class="badge {{ f.label }}">{{ f.label }}</span>
+    <span class="path">{{ f.path }}</span>
+    <span class="stat"><span class="plus">+{{ f.added }}</span> <span class="minus">&minus;{{ f.removed }}</span></span>
+    <span class="links">
+      <a href="history?path={{ f.path | urlencode }}">history</a>
+      {% if f.status != "D" %}<a href="snapshot/{{ snapshot.sha }}/file?path={{ f.path | urlencode }}">view file</a>{% endif %}
+    </span>
+  </summary>
+  <div class="diff-slot"
+       hx-get="snapshot/{{ snapshot.sha }}/diff?path={{ f.path | urlencode }}"
+       hx-trigger="{{ 'load' if f.path in open_paths else 'toggle once from:closest details' }}"
+       hx-swap="outerHTML">Loading&hellip;</div>
+</details>
+{% endfor %}
+{% endblock %}
