@@ -1,4 +1,4 @@
-"""Command line interface: ``homerewind snapshot|log|diff``."""
+"""Command line interface: ``homerewind snapshot|watch|serve|log|diff``."""
 
 from __future__ import annotations
 
@@ -8,11 +8,15 @@ import signal
 import sys
 import threading
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from homerewind import __version__
 from homerewind.gitrepo import GitError, GitRepo
 from homerewind.snapshot import SnapshotAborted, take_snapshot
 from homerewind.watcher import MODES, run_watch
+
+if TYPE_CHECKING:
+    from homerewind.web.server import UiServer
 
 DEFAULT_SOURCE = "/homeassistant"
 DEFAULT_REPO = "/data/repo"
@@ -84,6 +88,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="snapshot at the latest SEC seconds after the first change (default: 60)",
     )
     watch.add_argument("--show-log", type=int, default=0, metavar="N", help="as for snapshot")
+    _add_ui_arguments(watch, default_port=0)
+
+    serve = sub.add_parser("serve", help="run only the web UI (runs until stopped)")
+    _add_ui_arguments(serve, default_port=8099)
 
     log = sub.add_parser("log", help="list snapshots, newest first")
     log.add_argument("-n", "--limit", type=int, default=20, help="number of entries (default: 20)")
@@ -91,6 +99,44 @@ def _build_parser() -> argparse.ArgumentParser:
     diff = sub.add_parser("diff", help="show the changes made by a snapshot")
     diff.add_argument("commit", help="commit id (as shown by 'log')")
     return parser
+
+
+def _add_ui_arguments(parser: argparse.ArgumentParser, default_port: int) -> None:
+    parser.add_argument(
+        "--ui-port",
+        type=int,
+        default=default_port,
+        metavar="PORT",
+        help=f"serve the web UI on PORT, 0 disables it (default: {default_port})",
+    )
+    parser.add_argument(
+        "--ui-host",
+        default="0.0.0.0",  # noqa: S104 - reachable from the ingress gateway only
+        metavar="HOST",
+        help="address the web UI binds to (default: 0.0.0.0)",
+    )
+    parser.add_argument(
+        "--ui-allow",
+        action="append",
+        metavar="IP",
+        help="accept web UI requests only from this client IP (repeatable; default: any)",
+    )
+
+
+def _start_ui(args: argparse.Namespace) -> UiServer | None:
+    """Start the web UI if a port is set; return the server or None."""
+    if args.ui_port <= 0:
+        return None
+    # Imported here so the snapshot/log/diff commands stay fast.
+    from homerewind.web.server import UiServer
+
+    server = UiServer(args.repo, args.ui_host, args.ui_port, args.ui_allow)
+    if server.start():
+        print(f"Web UI listening on port {args.ui_port}", flush=True)
+        return server
+    print(f"ERROR: web UI could not start on port {args.ui_port}", file=sys.stderr, flush=True)
+    server.stop()
+    return None
 
 
 def _print_log(repo: GitRepo, limit: int) -> None:
@@ -143,6 +189,7 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     stop = threading.Event()
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    ui = _start_ui(args)
     try:
         run_watch(
             args.source,
@@ -159,6 +206,27 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         pass
     finally:
         stop.set()
+        if ui is not None:
+            ui.stop()
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    stop = threading.Event()
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    ui = _start_ui(args)
+    if ui is None:
+        return 1
+    try:
+        while not stop.wait(1.0):
+            if not ui.running:
+                print("ERROR: web UI stopped", file=sys.stderr)
+                return 1
+    except KeyboardInterrupt:
+        pass
+    finally:
+        ui.stop()
     return 0
 
 
@@ -179,6 +247,7 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         "snapshot": _cmd_snapshot,
         "watch": _cmd_watch,
+        "serve": _cmd_serve,
         "log": _cmd_log,
         "diff": _cmd_diff,
     }

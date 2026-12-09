@@ -2,6 +2,8 @@
 # shellcheck shell=bash
 # HomeRewind entry point: snapshot on start, then whenever tracked files change
 # (debounced), plus a slow fallback snapshot every `snapshot_interval` minutes.
+# The same process serves the read-only web UI on the ingress port; it only
+# accepts requests from the Supervisor's ingress gateway.
 # The CLI prints one startup line and is otherwise silent unless a commit was
 # made or something went wrong.
 
@@ -21,4 +23,5 @@ case "${MODE}" in
 esac
 
 exec homerewind --source /homeassistant --repo /data/repo \
-    watch --mode "${MODE}" --interval "${INTERVAL}" --show-log 5
+    watch --mode "${MODE}" --interval "${INTERVAL}" --show-log 5 \
+    --ui-port 8099 --ui-allow 172.30.32.2

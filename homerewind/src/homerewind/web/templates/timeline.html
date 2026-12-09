@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="search" method="get" action="./">
+  <input type="search" name="q" value="{{ q }}" placeholder="Search, e.g. light.kitchen" aria-label="Search text">
+  <select name="mode" aria-label="Search in">
+    <option value="content" {{ "selected" if mode == "content" }}>in content</option>
+    <option value="file" {{ "selected" if mode == "file" }}>in file names</option>
+  </select>
+  <button type="submit">Search</button>
+  {% if q %}<a class="clear" href="./">Clear</a>{% endif %}
+</form>
+{% if q %}
+<p class="hint">
+  {% if mode == "content" %}Snapshots that added or removed &ldquo;{{ q }}&rdquo; (case-sensitive).
+  {% else %}Snapshots that changed a file whose name contains &ldquo;{{ q }}&rdquo;.{% endif %}
+</p>
+{% endif %}
+<div class="timeline">
+  {% include "_rows.html" %}
+</div>
+{% endblock %}

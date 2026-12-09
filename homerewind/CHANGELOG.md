@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- New read-only web UI in the Home Assistant sidebar (ingress): timeline of
+  snapshots, colored per-file diffs, the full file at any snapshot, per-file
+  history, and search by content or file name.
+- The UI is served by the same process as the watcher and only accepts
+  requests from Home Assistant's ingress gateway.
+- New `homerewind serve` command to run only the UI.
+
 ## 0.2.0
 
 - Snapshots now follow changes: a file watcher (inotify) takes a snapshot about
