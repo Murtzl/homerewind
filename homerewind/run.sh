@@ -29,6 +29,12 @@ if ! [[ "${ALERT}" =~ ^[0-9]+$ ]]; then
     ALERT=3
 fi
 
+# Missing in options saved before 0.7.0: on by default.
+IMPACT=()
+if [[ "$(bashio::config 'impact_notify' 'true')" == "true" ]]; then
+    IMPACT=(--impact-notify)
+fi
+
 ROLLBACK=()
 if bashio::config.true 'rollback'; then
     ROLLBACK=(--rollback)
@@ -46,5 +52,5 @@ fi
 
 exec homerewind --source /homeassistant --repo /data/repo "${EXTRA[@]}" \
     watch --mode "${MODE}" --interval "${INTERVAL}" --show-log 5 \
-    --alert-threshold "${ALERT}" \
+    --alert-threshold "${ALERT}" "${IMPACT[@]}" \
     --ui-port 8099 --ui-allow 172.30.32.2 "${ROLLBACK[@]}"

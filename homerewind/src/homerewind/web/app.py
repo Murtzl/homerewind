@@ -25,7 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
-from homerewind import __version__, history, restore
+from homerewind import __version__, history, impact, restore
 from homerewind.gitrepo import GitError, GitRepo
 from homerewind.haapi import HAClient, HAError
 from homerewind.service import SnapshotService
@@ -232,6 +232,7 @@ def create_app(
             open_paths={s.path for s in stats if expand and s.added + s.removed <= OPEN_MAX_LINES},
             note=history.notes(repo, [sha]).get(sha, ""),
             max_note=history.MAX_NOTE_CHARS,
+            impact=impact.check(repo, sha),
         )
 
     @app.post("/snapshot/{ref}/note")

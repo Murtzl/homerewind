@@ -71,6 +71,7 @@ jobs:
               homerewind --version
               homerewind --repo /tmp/repo snapshot --show-log 5
               homerewind --repo /tmp/repo log
+              homerewind --repo /tmp/repo impact | grep -q "no entities"
               test ! -e /tmp/repo/secrets.yaml
               test -x /run.sh
               # The watcher (native watchfiles wheel) must start on this arch

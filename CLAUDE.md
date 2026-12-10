@@ -26,7 +26,7 @@ homerewind/                  The add-on folder (= Docker build context)
   DOCS.md, CHANGELOG.md      Shown in the Home Assistant add-on UI
   pyproject.toml             Python package, ruff and pytest config
   src/homerewind/
-    cli.py                   argparse CLI: snapshot, watch, serve, log, diff
+    cli.py                   argparse CLI: snapshot, watch, serve, log, diff, impact
     watcher.py               watchfiles event source, debounce, fallback timer
     snapshot.py              Mirror tracked files into the repo, commit changes
     tracking.py              Tracked patterns, hard-coded denylist, credential scan
@@ -34,6 +34,7 @@ homerewind/                  The add-on folder (= Docker build context)
     gitrepo.py               Thin subprocess wrapper around git
     history.py               Git queries for the UI (log, diffs, search) and snapshot notes
     alerts.py                Deletion alert: persistent notification after mass deletions
+    impact.py                Impact check: removed/renamed entities still referenced
     service.py               SnapshotService: lock shared by watcher and UI, attribution
     restore.py               Per-item parsing, comparison and restore via the HA API
     haapi.py                 HA client: REST + one-shot WebSocket via the Supervisor proxy
@@ -117,6 +118,17 @@ homerewind/                  The add-on folder (= Docker build context)
   logged). Notes: `git notes --ref=refs/notes/homerewind`, max 500 chars,
   control chars stripped, POST `/snapshot/{ref}/note` (same-origin check,
   303 to the ingress-relative URL). Notes never touch the work tree.
+- **Impact check** (v0.7, `impact.py`): only for snapshots that modify or
+  delete `.storage/core.entity_registry`. Registry entries are matched by
+  their registry `id`: gone = removed, other `entity_id` = renamed; an id that
+  another entry now uses is not a change. Consumers = every file of that
+  snapshot except denylisted files, `.storage/core.*`, person and zone. Match
+  is whole-token (`(?<![\w.])id(?!\w)`, plus `states.<id>`); restorable files
+  report item names, others line numbers. Shown on the snapshot page;
+  `ImpactNotifier` posts `persistent_notification/create` with id
+  `homerewind_impact_<short>` (option `impact_notify`, default true; run.sh
+  treats a missing option as true). Watch hooks run in order: reporter,
+  Alerter, ImpactNotifier.
 - **Attribution:** HA does not pass a user context when automations, scripts,
   scenes, helpers or dashboards are saved (config views reload without
   context; collection/lovelace WS handlers fire no user event; checked in core
@@ -171,7 +183,9 @@ pytest
 - **v0.5: more tracking.** Registries (area, floor, label,
   category, device, entity), zones, persons; optional `extra_files`
   allowlist for the user's own YAML (packages). Denylist stays hard.
-- **v0.6 (current): safety net.** Deletion alerts in HA, snapshot notes.
-  Next ideas: impact check (entities removed from the registry but still
-  referenced in automations/scripts/dashboards), HA service + sensor,
-  optional offsite push and pruning, v1.0.
+- **v0.6: safety net.** Deletion alerts in HA, snapshot notes.
+- **v0.7 (current): impact check.** Entities removed or renamed in the entity
+  registry but still referenced in automations/scripts/scenes/helpers/
+  dashboards/extra files: snapshot page box + HA notification.
+  Next ideas: HA sensor + snapshot trigger (v0.8), optional offsite push and
+  pruning, v1.0.
