@@ -154,6 +154,9 @@ pytest
 
 ## Roadmap
 
+The full plan to v1.0 (goals, acceptance criteria, risks, promotion) is in
+`ROADMAP.md`. Short history:
+
 - **v0.1:** CLI `snapshot` / `log` / `diff`, snapshot loop every
   `snapshot_interval` minutes, denylist, parse validation, abort rules.
 - **v0.2: file watcher with debounce.** Replace polling with inotify (e.g.
@@ -172,6 +175,5 @@ pytest
   category, device, entity), zones, persons; optional `extra_files`
   allowlist for the user's own YAML (packages). Denylist stays hard.
 - **v0.6 (current): safety net.** Deletion alerts in HA, snapshot notes.
-  Next ideas: impact check (entities removed from the registry but still
-  referenced in automations/scripts/dashboards), HA service + sensor,
-  optional offsite push and pruning, v1.0.
+- **Next:** v0.7 impact check, v0.8 sensor + manual snapshot, v0.9 optional
+  offsite push + housekeeping, v1.0 release (see `ROADMAP.md`).
