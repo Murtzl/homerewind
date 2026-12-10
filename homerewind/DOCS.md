@@ -41,6 +41,25 @@ scenes, helpers or dashboards (default 3), HomeRewind creates a notification in
 Home Assistant listing what disappeared. Restores done in HomeRewind never
 trigger it. Set `alert_threshold` to `0` to turn it off.
 
+## Impact check
+
+Home Assistant does not update automations, scripts, scenes or dashboards when
+you delete an entity or change its entity id: they keep the old id and quietly
+stop working. When a snapshot removes or renames entities in the entity
+registry, HomeRewind searches the snapshot's automations, scripts, scenes,
+helpers, dashboards and extra files for the old ids.
+
+- The snapshot page shows a **Still in use** box listing each affected entity
+  (with the new id if it was renamed) and the automations, dashboards or file
+  lines that still use it. Entities that are no longer referenced anywhere are
+  listed in a collapsed section.
+- With `impact_notify` on (the default), Home Assistant gets a notification as
+  well.
+
+Only text references to the entity id are found (including `states.<id>` in
+templates); device triggers that use a device id, and YAML outside tracked
+files (e.g. `configuration.yaml` without `extra_files`), are not checked.
+
 ## Restoring an item
 
 On a snapshot, click **restore…** next to a file. HomeRewind lists the
@@ -128,6 +147,7 @@ The configuration folder is mounted read-only: HomeRewind never changes it.
 | `rollback` | `true` | Allow restoring items from the web UI. `false` makes the UI read-only. |
 | `extra_files` | `[]` | Additional YAML files to track, as patterns (see *Extra files*). |
 | `alert_threshold` | `3` | Notify Home Assistant when a snapshot deletes this many items or more; `0` turns it off. |
+| `impact_notify` | `true` | Notify Home Assistant when a snapshot removes or renames entities that are still referenced. |
 
 ## Log output
 

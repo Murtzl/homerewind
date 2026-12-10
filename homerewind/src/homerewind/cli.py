@@ -1,4 +1,4 @@
-"""Command line interface: ``homerewind snapshot|watch|serve|log|diff``."""
+"""Command line interface: ``homerewind snapshot|watch|serve|log|diff|impact``."""
 
 from __future__ import annotations
 
@@ -107,6 +107,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="notify Home Assistant when a snapshot deletes N or more items "
         "(needs SUPERVISOR_TOKEN; 0 disables, the default)",
     )
+    watch.add_argument(
+        "--impact-notify",
+        action="store_true",
+        help="notify Home Assistant when a snapshot removes or renames entities that are "
+        "still referenced (needs SUPERVISOR_TOKEN)",
+    )
     _add_ui_arguments(watch, default_port=0)
 
     serve = sub.add_parser("serve", help="run only the web UI (runs until stopped)")
@@ -117,6 +123,11 @@ def _build_parser() -> argparse.ArgumentParser:
 
     diff = sub.add_parser("diff", help="show the changes made by a snapshot")
     diff.add_argument("commit", help="commit id (as shown by 'log')")
+
+    impact = sub.add_parser(
+        "impact", help="list entities a snapshot removed or renamed that are still referenced"
+    )
+    impact.add_argument("commit", nargs="?", default="HEAD", help="commit id (default: latest)")
     return parser
 
 
@@ -235,18 +246,23 @@ def _cmd_watch(args: argparse.Namespace) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(line_buffering=True)
 
-    report = _reporter(args.repo, args.show_log)
+    hooks: list[Callable[[SnapshotResult], None]] = [_reporter(args.repo, args.show_log)]
     if args.alert_threshold > 0:
         client = _ha_client(args, "the deletion alert")
         if client is not None:
             from homerewind.alerts import Alerter
 
-            alert = Alerter(GitRepo(args.repo), client, args.alert_threshold)
-            print_report = report
+            hooks.append(Alerter(GitRepo(args.repo), client, args.alert_threshold))
+    if args.impact_notify:
+        client = _ha_client(args, "the impact alert")
+        if client is not None:
+            from homerewind.impact import ImpactNotifier
 
-            def report(result: SnapshotResult) -> None:
-                print_report(result)
-                alert(result)
+            hooks.append(ImpactNotifier(GitRepo(args.repo), client))
+
+    def report(result: SnapshotResult) -> None:
+        for hook in hooks:
+            hook(result)
 
     service = SnapshotService(args.source, args.repo, report, extra=args.extra)
 
@@ -317,6 +333,24 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_impact(args: argparse.Namespace) -> int:
+    from homerewind.impact import check
+
+    repo = GitRepo(args.repo)
+    sha = repo.resolve(args.commit)
+    report = check(repo, sha)
+    if not report.changes:
+        print(f"Snapshot {sha[:7]} removed or renamed no entities.")
+        return 0
+    used = {impact.change.entity_id: impact for impact in report.impacts}
+    for change in report.changes:
+        what = f"renamed to {change.new_entity_id}" if change.renamed else "removed"
+        print(f"{change.entity_id} ({change.name}) {what}")
+        for ref in used[change.entity_id].references if change.entity_id in used else []:
+            print(f"  still used in {ref.where}")
+    return 0
+
+
 def _extra_patterns(raw: list[str]) -> tuple[str, ...]:
     """Validated extra patterns; invalid ones are reported and ignored."""
     patterns: list[str] = []
@@ -342,6 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         "serve": _cmd_serve,
         "log": _cmd_log,
         "diff": _cmd_diff,
+        "impact": _cmd_impact,
     }
     try:
         return handlers[args.command](args)

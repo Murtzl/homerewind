@@ -1,6 +1,6 @@
 # https://developers.home-assistant.io/docs/apps/configuration
 name: HomeRewind
-version: "0.6.0"
+version: "0.7.0"
 slug: homerewind
 description: Automatic git versioning of your Home Assistant configuration
 url: https://github.com/Murtzl/homerewind
@@ -26,6 +26,7 @@ options:
   rollback: true
   extra_files: []
   alert_threshold: 3
+  impact_notify: true
 schema:
   snapshot_interval: int(1,1440)
   watch_mode: list(auto|inotify|polling)
@@ -33,3 +34,4 @@ schema:
   extra_files:
     - str
   alert_threshold: int(0,1000)
+  impact_notify: bool

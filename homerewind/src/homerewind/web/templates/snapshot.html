@@ -10,6 +10,38 @@
   <button type="submit">Save</button>
 </form>
 <p class="meta">{{ snapshot.date | datetime }} &middot; {{ snapshot.date | ago }} &middot; {{ stats | length }} file{{ "" if stats | length == 1 else "s" }} changed</p>
+{% if impact.changes %}
+<section class="impact{{ ' warn-box' if impact.impacts }}">
+  {% if impact.impacts %}
+  <h2>Still in use</h2>
+  <p>This snapshot removed or renamed {{ impact.impacts | length }} {{ "entity" if impact.impacts | length == 1 else "entities" }} that {{ "is" if impact.impacts | length == 1 else "are" }} still referenced. Home Assistant does not update these references.</p>
+  <ul>
+    {% for i in impact.impacts %}
+    <li><code>{{ i.change.entity_id }}</code> ({{ i.change.name }})
+      {% if i.change.renamed %}renamed to <code>{{ i.change.new_entity_id }}</code>{% else %}removed{% endif %}
+      <ul>
+        {% for ref in i.references %}
+        <li><a href="history?path={{ ref.path | urlencode }}">{{ ref.path }}</a>:
+          {% if ref.items %}{{ ref.items | join(", ") }}{% else %}line {{ ref.lines | join(", ") }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% set quiet = impact.changes | length - impact.impacts | length %}
+  {% if quiet %}
+  <details>
+    <summary>{{ impact.changes | length }} {{ "entity" if impact.changes | length == 1 else "entities" }} removed or renamed{% if impact.impacts %}, {{ quiet }} not referenced{% endif %}</summary>
+    <ul class="entities">
+      {% for c in impact.changes %}
+      <li><code>{{ c.entity_id }}</code> ({{ c.name }}){% if c.renamed %} &rarr; <code>{{ c.new_entity_id }}</code>{% else %} removed{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
 {% for f in stats %}
 <details class="file" id="{{ f.path }}" {{ "open" if f.path in open_paths }}>
   <summary>

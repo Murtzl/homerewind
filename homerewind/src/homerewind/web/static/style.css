@@ -96,3 +96,10 @@ button.danger:hover { filter: brightness(1.1); }
 .note label { color: var(--muted); }
 .note input { flex: 1 1 18rem; }
 .what .note-text { display: block; margin: .1rem 0 0; font-style: italic; }
+.impact { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  padding: .6rem .9rem; margin-bottom: .9rem; }
+.impact.warn-box { border-color: var(--del-fg); background: var(--del-bg); }
+.impact h2 { font-size: 1rem; margin: 0 0 .3rem; color: var(--del-fg); }
+.impact p { margin: 0 0 .4rem; }
+.impact ul { margin: .2rem 0; padding-left: 1.2rem; word-break: break-word; }
+.impact summary { cursor: pointer; color: var(--muted); }

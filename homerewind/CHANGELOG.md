@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Impact check: when a snapshot removes entities or changes their entity id,
+  HomeRewind searches automations, scripts, scenes, helpers, dashboards and
+  extra files for the old ids. The snapshot page shows a "Still in use" box
+  with every reference (and the new id for renames); Home Assistant gets a
+  notification too (new option `impact_notify`, default on).
+- New CLI command `homerewind impact [commit]`.
+
 ## 0.6.0
 
 - Deletion alerts: when one snapshot removes several automations, scripts,
