@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 from websockets.exceptions import WebSocketException
@@ -68,22 +70,69 @@ class HAClient:
         except ValueError:
             return None
 
+    def _connect(self) -> Any:
+        return connect(
+            self.websocket_url,
+            open_timeout=self.timeout,
+            close_timeout=2,
+            max_size=16 * 1024 * 1024,
+        )
+
+    def _auth(self, ws: Any) -> None:
+        hello = self._recv(ws)
+        if hello.get("type") != "auth_required":
+            raise HAError(f"unexpected greeting: {hello.get('type')}")
+        ws.send(json.dumps({"type": "auth", "access_token": self.token}))
+        auth = self._recv(ws)
+        if auth.get("type") != "auth_ok":
+            raise HAError("authentication failed")
+
+    def listen(
+        self,
+        event_type: str,
+        on_event: Callable[[dict[str, Any]], None],
+        stop: threading.Event,
+        on_connect: Callable[[], None] | None = None,
+    ) -> None:
+        """Subscribe to one event type and call ``on_event`` with each event's data.
+
+        Returns when ``stop`` is set; raises HAError when the connection fails
+        or drops (e.g. Home Assistant restarts), so the caller can reconnect.
+        ``on_connect`` runs once the subscription is active.
+        """
+        try:
+            with self._connect() as ws:
+                self._auth(ws)
+                ws.send(json.dumps({"id": 1, "type": "subscribe_events", "event_type": event_type}))
+                while True:
+                    message = self._recv(ws)
+                    if message.get("id") == 1 and message.get("type") == "result":
+                        break
+                if not message.get("success"):
+                    raise HAError("subscribing to events failed")
+                if on_connect is not None:
+                    on_connect()
+                while not stop.is_set():
+                    try:
+                        raw = ws.recv(timeout=1.0)
+                    except TimeoutError:
+                        continue
+                    try:
+                        message = json.loads(raw)
+                    except ValueError:
+                        continue
+                    event = message.get("event") if isinstance(message, dict) else None
+                    if message.get("type") == "event" and isinstance(event, dict):
+                        data = event.get("data")
+                        on_event(data if isinstance(data, dict) else {})
+        except (WebSocketException, OSError) as err:
+            raise HAError(f"Home Assistant not reachable: {err}") from err
+
     def ws_command(self, command: dict[str, Any]) -> Any:
         """Open a WebSocket, authenticate, run one command and return its result."""
         try:
-            with connect(
-                self.websocket_url,
-                open_timeout=self.timeout,
-                close_timeout=2,
-                max_size=16 * 1024 * 1024,
-            ) as ws:
-                hello = self._recv(ws)
-                if hello.get("type") != "auth_required":
-                    raise HAError(f"unexpected greeting: {hello.get('type')}")
-                ws.send(json.dumps({"type": "auth", "access_token": self.token}))
-                auth = self._recv(ws)
-                if auth.get("type") != "auth_ok":
-                    raise HAError("authentication failed")
+            with self._connect() as ws:
+                self._auth(ws)
                 ws.send(json.dumps({**command, "id": 1}))
                 while True:
                     message = self._recv(ws)

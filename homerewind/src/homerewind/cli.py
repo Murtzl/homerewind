@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from homerewind import __version__
 from homerewind.gitrepo import GitError, GitRepo
 from homerewind.haapi import DEFAULT_URL, HAClient
+from homerewind.integration import SENSOR, TRIGGER_EVENT, Integration
 from homerewind.service import SnapshotService
 from homerewind.snapshot import SnapshotAborted, SnapshotResult
 from homerewind.tracking import MAX_EXTRA_PATTERNS, validate_extra
@@ -112,6 +113,12 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="notify Home Assistant when a snapshot removes or renames entities that are "
         "still referenced (needs SUPERVISOR_TOKEN)",
+    )
+    watch.add_argument(
+        "--ha-integration",
+        action="store_true",
+        help=f"keep a last-snapshot sensor in Home Assistant and take a snapshot when the "
+        f"'{TRIGGER_EVENT}' event is fired (needs SUPERVISOR_TOKEN)",
     )
     _add_ui_arguments(watch, default_port=0)
 
@@ -259,6 +266,12 @@ def _cmd_watch(args: argparse.Namespace) -> int:
             from homerewind.impact import ImpactNotifier
 
             hooks.append(ImpactNotifier(GitRepo(args.repo), client))
+    integration: Integration | None = None
+    if args.ha_integration:
+        client = _ha_client(args, "the Home Assistant sensor and event")
+        if client is not None:
+            integration = Integration(GitRepo(args.repo), client)
+            hooks.append(integration)
 
     def report(result: SnapshotResult) -> None:
         for hook in hooks:
@@ -279,6 +292,10 @@ def _cmd_watch(args: argparse.Namespace) -> int:
     if threading.current_thread() is threading.main_thread():
         signal.signal(signal.SIGTERM, lambda *_: stop.set())
     ui = _start_ui(args, service)
+    if integration is not None:
+        integration.service = service
+        integration.start(stop)
+        print(f"Home Assistant: {SENSOR} and event '{TRIGGER_EVENT}'", flush=True)
     try:
         run_watch(
             args.source,

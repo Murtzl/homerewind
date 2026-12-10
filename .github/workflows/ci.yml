@@ -90,7 +90,7 @@ jobs:
             --entrypoint homerewind -p 127.0.0.1:8099:8099 \
             -e SUPERVISOR_TOKEN=fake-ci-token \
             -v "$RUNNER_TEMP/ha:/homeassistant:ro" homerewind:ci \
-            --repo /tmp/repo watch --interval 0 --ui-port 8099 --rollback
+            --repo /tmp/repo watch --interval 0 --ui-port 8099 --rollback --ha-integration
           for _ in $(seq 1 90); do
             if curl -fsS http://127.0.0.1:8099/ 2>/dev/null | grep -q "1 snapshot"; then break; fi
             sleep 1
@@ -99,6 +99,8 @@ jobs:
           curl -fsS http://127.0.0.1:8099/ | grep -q "1 snapshot"
           curl -fsS http://127.0.0.1:8099/static/htmx.min.js | grep -q htmx
           docker logs homerewind-ui 2>&1 | grep -q "Web UI listening on port 8099 (rollback enabled)"
+          # No Home Assistant here: the event listener must only warn, not stop the add-on.
+          docker logs homerewind-ui 2>&1 | grep -q "Home Assistant: sensor.homerewind_last_snapshot"
           sha="$(curl -fsS http://127.0.0.1:8099/ | grep -o 'snapshot/[0-9a-f]\{40\}' | head -n 1)"
           curl -fsS "http://127.0.0.1:8099/${sha}" | grep -q "restore?ref="
           curl -fsS "http://127.0.0.1:8099/restore?ref=${sha#snapshot/}&path=automations.yaml" \
