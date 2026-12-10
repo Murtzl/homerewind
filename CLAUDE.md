@@ -24,6 +24,8 @@ homerewind/                  The add-on folder (= Docker build context)
   Dockerfile                 Image build; base image named explicitly (see below)
   run.sh                     Container entry point (bashio): execs `homerewind watch`
   DOCS.md, CHANGELOG.md      Shown in the Home Assistant add-on UI
+  icon.png                   Store/app icon (128x128); source in docs/images/icon.svg
+  translations/en.yaml       Option names and descriptions for the Configuration tab
   pyproject.toml             Python package, ruff and pytest config
   src/homerewind/
     cli.py                   argparse CLI: snapshot, watch, serve, log, diff, impact
@@ -45,7 +47,16 @@ homerewind/                  The add-on folder (= Docker build context)
   tests/                     pytest; fixtures in conftest.py are synthetic
 .github/workflows/ci.yml     ruff + pytest (3.12, 3.13), image build amd64/arm64
                              with CLI, watcher and web UI smoke tests
+.github/ISSUE_TEMPLATE/      Bug/feature forms (warn against pasting secrets)
+docs/images/                 README screenshots, demo.gif, icon source
+docs/screenshots/            make_screenshots.py: synthetic demo history + Playwright
+README.md, SECURITY.md       GitHub landing page, vulnerability reporting
 ```
+
+- Screenshots and the GIF must come from `docs/screenshots/make_screenshots.py`
+  (synthetic data only), never from a real installation. Re-run it after UI
+  changes. Keep README options and `translations/en.yaml` in step with
+  `config.yaml`.
 
 ## Architecture
 

@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in HomeRewind does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thanks for reporting! **Never paste tokens, passwords, `secrets.yaml`
+        or other personal data.** Replace real entity names with made-up ones
+        if you prefer. Security problems: see SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: HomeRewind version
+      placeholder: "0.8.0"
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version (Core and OS)
+      placeholder: "Core 2026.12.0, OS 17.0"
+  - type: dropdown
+    id: arch
+    attributes:
+      label: Architecture
+      options: [amd64, aarch64, "Don't know"]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: log
+    attributes:
+      label: App log
+      description: From the app's Log tab. Check it for personal data first.
+      render: text

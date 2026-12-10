@@ -1,23 +1,36 @@
 # HomeRewind
 
 HomeRewind keeps a git history of your Home Assistant configuration. It copies
-the tracked files into a git repository inside the add-on's own storage and
+the tracked files into a git repository inside the app's own storage and
 commits whatever changed.
 
-A snapshot is taken when the add-on starts and shortly after tracked files
+A snapshot is taken when the app starts and shortly after tracked files
 change: once they have been quiet for 10 seconds, at the latest 60 seconds after
 the first change. Saving an automation several times in a row therefore gives
 one snapshot, not five. A slow fallback snapshot every `snapshot_interval`
 minutes catches anything the file watcher missed.
 
+## Getting started
+
+1. On the **Info** tab, turn on **Show in sidebar** and click **Start**.
+2. Open **HomeRewind** in the sidebar. The timeline already shows the first
+   snapshot: the current state of everything HomeRewind tracks.
+3. Change something, for example an automation, and save it. About 10 to 40
+   seconds later (Home Assistant itself waits a few seconds before writing
+   UI changes to disk) a new snapshot appears with exactly what you changed.
+
+The defaults work for most installations. If you keep automations or
+templates in your own YAML files (packages), add them under `extra_files` on
+the **Configuration** tab.
+
 ## Web UI
 
 Open **HomeRewind** in the Home Assistant sidebar (or **Open Web UI** on the
-add-on page). The UI is only reachable through Home Assistant, so it uses your
+app page). The UI is only reachable through Home Assistant, so it uses your
 Home Assistant login; by default only administrators see it.
 
 The sidebar entry only appears if **Show in sidebar** is enabled on the
-add-on's **Info** tab. Check this after installing or updating the add-on.
+app's **Info** tab. Check this after installing or updating the app.
 
 - **Timeline:** every snapshot, newest first, with the files it changed.
 - **Snapshot:** a colored diff per file. Large snapshots load each file's diff
@@ -68,7 +81,7 @@ Assistant and listens for snapshot requests.
 **`sensor.homerewind_last_snapshot`**: the time of the latest snapshot.
 Attributes: `commit`, `subject`, `files_changed`, `files`, `author`,
 `snapshots` (total count) and `warnings` (files currently skipped). The
-add-on creates the sensor through the API, so it has no unique ID and cannot
+app creates the sensor through the API, so it has no unique ID and cannot
 be renamed in the UI; it is set again after every Home Assistant restart.
 
 Example: notify when no snapshot was taken for a week.
@@ -195,3 +208,36 @@ At start the log shows which watch mode is active and that the web UI is up
 (and whether rollback is enabled). Every restore is logged with the user who
 asked for it. After that it stays quiet
 unless a snapshot created a commit, a file was skipped, or something failed. After each commit the last five snapshots are listed.
+
+## Troubleshooting
+
+**The sidebar entry is missing.** Turn on **Show in sidebar** on the **Info**
+tab. Home Assistant can turn it off when the app is updated.
+
+**A change does not show up.** Wait up to a minute: Home Assistant writes UI
+changes with a delay, and HomeRewind waits until the files are quiet. If it
+still does not appear, check the **Log** tab. A file is skipped while it
+cannot be parsed (the last good version is kept), and a file that looks like
+it contains a password, token or API key is never stored. Move such values to
+`secrets.yaml` and use `!secret`.
+
+**The log says `polling`.** inotify was not available, so HomeRewind checks
+for changes every 5 seconds instead. This works the same, with slightly more
+disk activity.
+
+**A restore is refused.** The item uses `!include`, `!secret` or another YAML
+tag, has no `id`, or looks like it contains a credential. Copy the old
+version from the snapshot page (**view file**) and restore it by hand.
+
+**Restore says the item changed.** Someone or something saved the item after
+you opened the review. Open the review again and check the new preview.
+
+## Your data
+
+The history lives in the app's own storage (`/data/repo`, a plain git
+repository) and is included in Home Assistant backups, so restoring a backup
+restores the history too. Nothing is sent anywhere.
+
+When you uninstall the app, Home Assistant can delete its storage, and with
+it the history. To keep it, make a backup that includes HomeRewind first.
+
