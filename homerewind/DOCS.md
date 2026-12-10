@@ -60,6 +60,45 @@ Only text references to the entity id are found (including `states.<id>` in
 templates); device triggers that use a device id, and YAML outside tracked
 files (e.g. `configuration.yaml` without `extra_files`), are not checked.
 
+## Sensor and snapshot event
+
+With `ha_integration` on (the default), HomeRewind keeps a sensor in Home
+Assistant and listens for snapshot requests.
+
+**`sensor.homerewind_last_snapshot`**: the time of the latest snapshot.
+Attributes: `commit`, `subject`, `files_changed`, `files`, `author`,
+`snapshots` (total count) and `warnings` (files currently skipped). The
+add-on creates the sensor through the API, so it has no unique ID and cannot
+be renamed in the UI; it is set again after every Home Assistant restart.
+
+Example: notify when no snapshot was taken for a week.
+
+```yaml
+triggers:
+  - trigger: template
+    value_template: >
+      {{ now() - as_datetime(states('sensor.homerewind_last_snapshot'))
+         > timedelta(days=7) }}
+actions:
+  - action: persistent_notification.create
+    data:
+      message: HomeRewind has not taken a snapshot for a week.
+```
+
+**Event `homerewind_snapshot`**: takes a snapshot right away. The optional
+`note` is attached to it (or to the latest snapshot if nothing changed).
+
+```yaml
+# First step of a script that reworks the heating
+- event: homerewind_snapshot
+  event_data:
+    note: before reworking the heating
+```
+
+When done, HomeRewind fires `homerewind_snapshot_taken` with `commit`,
+`committed` (whether anything changed) and, if it failed, `error`. Requests
+within 5 seconds of each other share one snapshot.
+
 ## Restoring an item
 
 On a snapshot, click **restore…** next to a file. HomeRewind lists the
@@ -148,6 +187,7 @@ The configuration folder is mounted read-only: HomeRewind never changes it.
 | `extra_files` | `[]` | Additional YAML files to track, as patterns (see *Extra files*). |
 | `alert_threshold` | `3` | Notify Home Assistant when a snapshot deletes this many items or more; `0` turns it off. |
 | `impact_notify` | `true` | Notify Home Assistant when a snapshot removes or renames entities that are still referenced. |
+| `ha_integration` | `true` | Keep `sensor.homerewind_last_snapshot` and take a snapshot when the `homerewind_snapshot` event is fired. |
 
 ## Log output
 

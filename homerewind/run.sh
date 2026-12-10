@@ -35,6 +35,12 @@ if [[ "$(bashio::config 'impact_notify' 'true')" == "true" ]]; then
     IMPACT=(--impact-notify)
 fi
 
+# Last-snapshot sensor and the homerewind_snapshot event; on by default.
+INTEGRATION=()
+if [[ "$(bashio::config 'ha_integration' 'true')" == "true" ]]; then
+    INTEGRATION=(--ha-integration)
+fi
+
 ROLLBACK=()
 if bashio::config.true 'rollback'; then
     ROLLBACK=(--rollback)
@@ -52,5 +58,5 @@ fi
 
 exec homerewind --source /homeassistant --repo /data/repo "${EXTRA[@]}" \
     watch --mode "${MODE}" --interval "${INTERVAL}" --show-log 5 \
-    --alert-threshold "${ALERT}" "${IMPACT[@]}" \
+    --alert-threshold "${ALERT}" "${IMPACT[@]}" "${INTEGRATION[@]}" \
     --ui-port 8099 --ui-allow 172.30.32.2 "${ROLLBACK[@]}"

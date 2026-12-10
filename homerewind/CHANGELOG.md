@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+- New sensor `sensor.homerewind_last_snapshot`: time of the latest snapshot,
+  with commit, subject, changed files, author, snapshot count and current
+  warnings as attributes. Use it on dashboards or to alert when no snapshot
+  was taken for a while.
+- Take a snapshot from Home Assistant: fire the event `homerewind_snapshot`
+  (optionally with a `note`), e.g. at the start of a script before a big
+  change. HomeRewind answers with the event `homerewind_snapshot_taken`.
+- New option `ha_integration` (default on) for both.
+
 ## 0.7.0
 
 - Impact check: when a snapshot removes entities or changes their entity id,

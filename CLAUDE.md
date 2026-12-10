@@ -35,6 +35,7 @@ homerewind/                  The add-on folder (= Docker build context)
     history.py               Git queries for the UI (log, diffs, search) and snapshot notes
     alerts.py                Deletion alert: persistent notification after mass deletions
     impact.py                Impact check: removed/renamed entities still referenced
+    integration.py           Last-snapshot sensor (REST states) + snapshot event (WS)
     service.py               SnapshotService: lock shared by watcher and UI, attribution
     restore.py               Per-item parsing, comparison and restore via the HA API
     haapi.py                 HA client: REST + one-shot WebSocket via the Supervisor proxy
@@ -129,13 +130,21 @@ homerewind/                  The add-on folder (= Docker build context)
   `homerewind_impact_<short>` (option `impact_notify`, default true; run.sh
   treats a missing option as true). Watch hooks run in order: reporter,
   Alerter, ImpactNotifier.
+- **HA integration** (v0.8, `integration.py`, option `ha_integration`):
+  no custom component. `sensor.homerewind_last_snapshot` via `POST
+  /api/states/...` (not persistent: pushed on every WS (re)connect, i.e. after
+  HA restarts, on commit and when the warning list changes). A daemon thread
+  holds a WS `subscribe_events` for `homerewind_snapshot` (`HAClient.listen`,
+  reconnect 5/10/30/60 s); each event runs `service.snapshot()` (shared lock),
+  attaches `note` to the result or HEAD, fires `homerewind_snapshot_taken`.
+  Requests within 5 s reuse the previous snapshot.
 - **Attribution:** HA does not pass a user context when automations, scripts,
   scenes, helpers or dashboards are saved (config views reload without
   context; collection/lovelace WS handlers fire no user event; checked in core
   2026.2). Only restores done in HomeRewind are attributed; do not guess.
 - **Logging contract:** the CLI prints to stdout only when a commit was made,
   and to stderr for new warnings and errors. `watch` adds one startup line
-  naming the watch mode, and one for the web UI. Output is unbuffered
+  naming the watch mode, one for the web UI and one for the HA integration. Output is unbuffered
   (`PYTHONUNBUFFERED`).
 - **Exit codes:** 0 success (with or without commit), 1 git error, 2 snapshot
   aborted.
@@ -184,8 +193,8 @@ pytest
   category, device, entity), zones, persons; optional `extra_files`
   allowlist for the user's own YAML (packages). Denylist stays hard.
 - **v0.6: safety net.** Deletion alerts in HA, snapshot notes.
-- **v0.7 (current): impact check.** Entities removed or renamed in the entity
+- **v0.7: impact check.** Entities removed or renamed in the entity
   registry but still referenced in automations/scripts/scenes/helpers/
   dashboards/extra files: snapshot page box + HA notification.
-  Next ideas: HA sensor + snapshot trigger (v0.8), optional offsite push and
-  pruning, v1.0.
+- **v0.8 (current): HA sensor + snapshot event.**
+  Next ideas: optional offsite push and pruning, v1.0.
