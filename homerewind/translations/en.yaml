@@ -1,0 +1,38 @@
+configuration:
+  snapshot_interval:
+    name: Fallback snapshot interval
+    description: >-
+      Minutes between fallback snapshots (1 to 1440). Changes are normally
+      picked up by the file watcher within a minute; this only catches
+      anything it missed.
+  watch_mode:
+    name: Change detection
+    description: >-
+      auto uses inotify and switches to polling if inotify is not available.
+      polling checks for changes every 5 seconds.
+  rollback:
+    name: Allow restores
+    description: >-
+      Let the web UI restore automations, scripts, scenes, helpers and
+      dashboards through the Home Assistant API. Turn off for a read-only UI.
+  extra_files:
+    name: Extra YAML files
+    description: >-
+      Your own YAML files to track, as patterns relative to the config folder,
+      e.g. packages/*.yaml or packages/**/*.yaml. Secrets stay excluded.
+  alert_threshold:
+    name: Deletion alert threshold
+    description: >-
+      Create a Home Assistant notification when one snapshot deletes this many
+      automations, scripts, scenes, helpers or dashboards or more. 0 turns it
+      off.
+  impact_notify:
+    name: Impact notifications
+    description: >-
+      Create a Home Assistant notification when a snapshot removes or renames
+      entities that automations, scripts or dashboards still use.
+  ha_integration:
+    name: Home Assistant integration
+    description: >-
+      Keep sensor.homerewind_last_snapshot up to date and take a snapshot when
+      the homerewind_snapshot event is fired.

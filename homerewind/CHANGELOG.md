@@ -10,6 +10,10 @@
   (optionally with a `note`), e.g. at the start of a script before a big
   change. HomeRewind answers with the event `homerewind_snapshot_taken`.
 - New option `ha_integration` (default on) for both.
+- App icon, and names and descriptions for all options on the Configuration
+  tab.
+- Documentation: getting started, troubleshooting and what happens to your
+  data on backup and uninstall.
 
 ## 0.7.0
 
